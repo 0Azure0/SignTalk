@@ -2,17 +2,24 @@ const video = document.getElementById("camera-video");
 const canvas = document.getElementById("capture-canvas");
 const startButton = document.getElementById("start-camera");
 const stopButton = document.getElementById("stop-camera");
+const switchCameraButton = document.getElementById("switch-camera");
 const placeholder = document.getElementById("camera-placeholder");
 const cameraFooter = document.getElementById("camera-footer");
 const livePill = document.getElementById("live-pill");
 const toast = document.getElementById("toast");
 const speechToggle = document.getElementById("speech-toggle");
+const sentenceSignList = document.getElementById("sentence-sign-list");
+const translateSentenceButton = document.getElementById("translate-sentence");
+const clearSentenceButton = document.getElementById("clear-sentence");
+const sentenceTranslation = document.getElementById("sentence-translation");
+const sentenceTranslationMeta = document.getElementById("sentence-translation-meta");
 const speechSupported = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 const audioPlaybackSupported = typeof Audio !== "undefined";
 let speechEnabled = false;
 let activeAudio = null;
 
 let cameraStream = null;
+let cameraFacingMode = "user";
 let analysisTimer = null;
 let isSendingFrame = false;
 let toastTimer = null;
@@ -28,6 +35,9 @@ let gesturePredictions = [];
 let gestureAudioUrls = new Map();
 let gestureFrameCount = 0;
 let spokenGestureLabel = null;
+let sentenceSigns = [];
+let translationPending = false;
+let translationRequestId = 0;
 
 const MIN_GESTURE_MS = 1800;
 const END_AFTER_STILL_MS = 1400;
@@ -36,12 +46,104 @@ const MAX_GESTURE_MS = 10000;
 const MOTION_THRESHOLD = 0.018;
 const FACE_MOTION_THRESHOLD = 0.02;
 const STILL_DETECTION_MS = 1800;
+const MAX_SENTENCE_SIGNS = 60;
 
 function showToast(message) {
   toast.textContent = message;
   toast.classList.add("visible");
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 4500);
+}
+
+function renderSentenceSigns() {
+  sentenceSignList.replaceChildren();
+  if (!sentenceSigns.length) {
+    const emptyMessage = document.createElement("li");
+    emptyMessage.className = "sentence-empty";
+    emptyMessage.textContent = "Chưa có ký hiệu nào. Bật camera và thực hiện từng ký hiệu.";
+    sentenceSignList.append(emptyMessage);
+  } else {
+    sentenceSigns.forEach((sign, index) => {
+      const item = document.createElement("li");
+      item.className = "sentence-sign";
+      item.textContent = `${index + 1}. ${sign}`;
+      sentenceSignList.append(item);
+    });
+  }
+  translateSentenceButton.disabled = !sentenceSigns.length || translationPending;
+  clearSentenceButton.disabled = !sentenceSigns.length;
+}
+
+function addSentenceSign(sign) {
+  if (sentenceSigns.length >= MAX_SENTENCE_SIGNS) {
+    showToast("Câu đã đạt giới hạn 60 ký hiệu. Hãy dịch hoặc xóa câu trước khi ký tiếp.");
+    return;
+  }
+  sentenceSigns.push(sign);
+  translationRequestId += 1;
+  translationPending = false;
+  sentenceTranslation.textContent = "Chọn “Dịch thành câu” để tra cứu corpus.";
+  sentenceTranslationMeta.textContent = "";
+  renderSentenceSigns();
+}
+
+function clearSentence() {
+  sentenceSigns = [];
+  translationRequestId += 1;
+  translationPending = false;
+  sentenceTranslation.textContent = "Câu tiếng Việt sẽ hiển thị tại đây.";
+  sentenceTranslationMeta.textContent = "";
+  renderSentenceSigns();
+}
+
+async function translateSentence() {
+  if (!sentenceSigns.length || translationPending) return;
+  const requestId = ++translationRequestId;
+  translationPending = true;
+  sentenceTranslation.textContent = "Đang tra cứu corpus Việt–VSL…";
+  sentenceTranslationMeta.textContent = "";
+  renderSentenceSigns();
+
+  try {
+    const response = await fetch("/api/translate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": document.getElementById("studio").dataset.csrfToken,
+      },
+      body: JSON.stringify({ signs: sentenceSigns }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Không thể dịch câu.");
+    if (requestId !== translationRequestId) return;
+
+    if (result.matched) {
+      sentenceTranslation.textContent = result.translation;
+      sentenceTranslationMeta.textContent =
+        `Câu VSL gần nhất: ${result.matched_vsl} · độ tương đồng ${Math.round(result.similarity * 100)}% (không phải xác suất đúng).`;
+    } else if (result.ambiguous) {
+      sentenceTranslation.textContent =
+        "Corpus có nhiều câu tiếng Việt ứng với chuỗi ký hiệu này.";
+      sentenceTranslationMeta.textContent =
+        `Chuỗi VSL: ${result.matched_vsl}. Hãy bổ sung ngữ cảnh hoặc diễn đạt lại.`;
+    } else {
+      sentenceTranslation.textContent =
+        "Chưa tìm được câu đủ gần trong corpus Việt–VSL.";
+      sentenceTranslationMeta.textContent =
+        `Câu VSL gần nhất: ${result.matched_vsl} · độ tương đồng ${Math.round(result.similarity * 100)}%.`;
+    }
+  } catch (error) {
+    if (requestId === translationRequestId) {
+      sentenceTranslation.textContent = "Không thể hoàn tất tra cứu câu.";
+      sentenceTranslationMeta.textContent = "";
+      showToast(error.message || "Không thể kết nối đến máy chủ dịch câu.");
+    }
+  } finally {
+    if (requestId === translationRequestId) {
+      translationPending = false;
+      renderSentenceSigns();
+    }
+  }
 }
 
 function updateSpeechToggle() {
@@ -276,6 +378,11 @@ function finishGesture(message) {
   const agreement = winner ? Math.round((winner[1] / gesturePredictions.length) * 100) : 0;
 
   if (winner) {
+    if (gesturePredictions.length >= 3 && agreement >= 60) {
+      addSentenceSign(winner[0]);
+    } else {
+      showToast("Ký hiệu chưa đủ ổn định nên chưa được thêm vào câu.");
+    }
     document.getElementById("result-word").innerHTML =
       `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
     document.getElementById("result-description").textContent =
@@ -414,20 +521,29 @@ async function startCamera() {
   try {
     cameraStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: {
+        facingMode: { ideal: cameraFacingMode },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
     });
     video.srcObject = cameraStream;
+    video.classList.toggle("is-mirrored", cameraFacingMode === "user");
     await video.play();
     placeholder.hidden = true;
     cameraFooter.hidden = false;
     startButton.hidden = true;
     stopButton.hidden = false;
+    switchCameraButton.hidden = false;
     livePill.classList.add("is-live");
     livePill.innerHTML = "<i></i> ĐANG HOẠT ĐỘNG";
     resetGesture();
     analysisTimer = window.setInterval(analyzeFrame, 300);
     analyzeFrame();
   } catch (error) {
+    if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
+    video.srcObject = null;
     startButton.disabled = false;
     startButton.innerHTML = "<span>▣</span> Bật camera";
     let message = "Không thể bật camera. Hãy kiểm tra quyền truy cập camera.";
@@ -440,19 +556,59 @@ async function startCamera() {
   }
 }
 
+async function switchCamera() {
+  if (!cameraStream || !navigator.mediaDevices?.getUserMedia) return;
+  const activeStream = cameraStream;
+  const nextFacingMode = cameraFacingMode === "user" ? "environment" : "user";
+  let nextStream = null;
+  switchCameraButton.disabled = true;
+  try {
+    nextStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { exact: nextFacingMode },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
+    });
+    if (cameraStream !== activeStream) {
+      nextStream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    video.srcObject = nextStream;
+    await video.play();
+    cameraStream = nextStream;
+    cameraFacingMode = nextFacingMode;
+    video.classList.toggle("is-mirrored", cameraFacingMode === "user");
+    activeStream.getTracks().forEach((track) => track.stop());
+    resetGesture();
+  } catch (error) {
+    if (nextStream) nextStream.getTracks().forEach((track) => track.stop());
+    if (cameraStream === activeStream) video.srcObject = activeStream;
+    showToast(
+      "Không thể đổi camera. Thiết bị có thể không có camera trước/sau hoặc trình duyệt chưa cấp quyền.",
+    );
+  } finally {
+    switchCameraButton.disabled = false;
+  }
+}
+
 function stopCamera() {
   if (analysisTimer) window.clearInterval(analysisTimer);
   analysisTimer = null;
   stopSpeechPlayback();
   if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
   cameraStream = null;
+  cameraFacingMode = "user";
   video.srcObject = null;
+  video.classList.remove("is-mirrored");
   placeholder.hidden = false;
   cameraFooter.hidden = true;
   startButton.hidden = false;
   startButton.disabled = false;
   startButton.innerHTML = "<span>▣</span> Bật camera";
   stopButton.hidden = true;
+  switchCameraButton.hidden = true;
   livePill.classList.remove("is-live");
   livePill.innerHTML = "<i></i> CHỜ KẾT NỐI";
   document.getElementById("analysis-status").textContent = "Chưa bắt đầu";
@@ -463,6 +619,10 @@ function stopCamera() {
 
 startButton.addEventListener("click", startCamera);
 stopButton.addEventListener("click", stopCamera);
+switchCameraButton.addEventListener("click", switchCamera);
 speechToggle.addEventListener("click", () => setSpeechEnabled(!speechEnabled));
+translateSentenceButton.addEventListener("click", translateSentence);
+clearSentenceButton.addEventListener("click", clearSentence);
 window.addEventListener("pagehide", stopCamera);
 initializeSpeechToggle();
+renderSentenceSigns();

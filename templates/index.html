@@ -35,7 +35,7 @@
       </div>
     </aside>
 
-    <main class="main-content" id="studio">
+    <main class="main-content" id="studio" data-csrf-token="{{ csrf_token }}">
       <header class="topbar">
         <div class="breadcrumb">Không gian làm việc <span>/</span> <strong>Studio nhận diện</strong></div>
         <div class="topbar-right">
@@ -87,6 +87,7 @@
           </div>
           <div class="camera-controls">
             <div class="camera-tip" id="camera-tip"><span>✧</span> Đưa tay vào khung hình để xem kết quả nhận diện trực tiếp.</div>
+            <button class="text-button camera-switch-button" id="switch-camera" type="button" aria-label="Chuyển camera trước hoặc sau" hidden>↻ &nbsp;Đổi camera</button>
             <button class="text-button" id="stop-camera" type="button" hidden>■ &nbsp;Tắt camera</button>
           </div>
         </article>
@@ -128,6 +129,25 @@
             </div>
           </div>
         </article>
+      </section>
+
+      <section class="content-panel sentence-panel" aria-labelledby="sentence-title">
+        <div class="panel-heading">
+          <div>
+            <span class="section-kicker">03 / DỊCH CÂU</span>
+            <h2 id="sentence-title">Ghép ký hiệu thành câu</h2>
+          </div>
+        </div>
+        <p class="panel-copy">Mỗi cử chỉ được nhận diện sẽ thêm một mục vào đây. Khi ký xong, chọn dịch để tra câu gần nhất trong corpus Việt–VSL.</p>
+        <ol class="sentence-sign-list" id="sentence-sign-list" aria-live="polite">
+          <li class="sentence-empty">Chưa có ký hiệu nào. Bật camera và thực hiện từng ký hiệu.</li>
+        </ol>
+        <div class="sentence-actions">
+          <button class="form-submit" id="translate-sentence" type="button" disabled>Dịch thành câu</button>
+          <button class="text-button sentence-clear-button" id="clear-sentence" type="button" disabled>Xóa câu</button>
+        </div>
+        <p class="sentence-translation" id="sentence-translation" role="status" aria-live="polite">Câu tiếng Việt sẽ hiển thị tại đây.</p>
+        <p class="sentence-translation-meta" id="sentence-translation-meta"></p>
       </section>
 
       <footer class="page-footer"><span>SignTalk <span class="footer-dot">•</span> Kết nối bằng sự thấu hiểu</span><span>Được thiết kế để giao tiếp gần nhau hơn <span class="footer-heart">♥</span></span></footer>

@@ -81,25 +81,38 @@
             <div><span class="use-icon">03</span><p><strong>Phát triển cộng đồng</strong><span>Giúp công cụ dễ tiếp cận và hữu ích hơn.</span></p></div>
           </div>
           <div class="payment-notice">
-            <strong>Lưu ý về thanh toán</strong>
-            <p>Trang hiện chỉ ghi nhận mức đóng góp dự kiến, chưa nhận tiền và không xử lý giao dịch. Thông tin chuyển khoản hoặc phương thức thanh toán sẽ được bổ sung khi dự án thiết lập kênh nhận tiền.</p>
+            <strong>Thanh toán qua VietQR</strong>
+            <p>Mã QR được tạo bởi VietQR và có thể chuyển số tiền cùng nội dung bạn nhập vào ứng dụng ngân hàng. SignTalk không xác nhận giao dịch; hãy kiểm tra tên người nhận và số tiền trước khi xác nhận chuyển khoản. Dữ liệu nội dung chuyển khoản được gửi tới dịch vụ tạo mã QR.</p>
+            {% if not vietqr_configured %}
+            <p>QR hiện chưa khả dụng vì máy chủ chưa được cấu hình tài khoản nhận tiền.</p>
+            {% endif %}
           </div>
         </article>
 
         <form class="content-panel contribution-form" method="post" action="{{ url_for('contribute') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <span class="section-kicker">ĐĂNG KÝ ĐÓNG GÓP</span>
-          <h2>Mức bạn dự định hỗ trợ</h2>
-          <p class="panel-copy">Nhập số tiền bằng Việt Nam đồng. Đây chỉ là đăng ký dự kiến, không phải thanh toán.</p>
+          <h2>Đóng góp qua chuyển khoản</h2>
+          <p class="panel-copy">Nhập số tiền và nội dung chuyển khoản để tạo mã QR VietQR.</p>
           <label class="form-label" for="amount-vnd">Số tiền (VND)</label>
           <div class="amount-input">
-            <input id="amount-vnd" name="amount_vnd" type="number" min="1" max="9223372036854775807" step="1" placeholder="Ví dụ: 50000" required>
+            <input id="amount-vnd" name="amount_vnd" type="number" min="1" max="9223372036854775807" step="1" placeholder="Ví dụ: 50000" value="{{ form_amount }}" required>
             <span>₫</span>
           </div>
-          <label class="form-label" for="contribution-message">Lời nhắn (không bắt buộc)</label>
-          <textarea id="contribution-message" name="message" rows="4" maxlength="500" placeholder="Lời nhắn dành cho dự án..."></textarea>
-          <button class="form-submit" type="submit">Ghi nhận mức dự kiến</button>
-          <p class="form-hint">Tổng tiền trên trang là tổng mức đăng ký dự kiến, không phải số tiền đã nhận.</p>
+          <label class="form-label" for="contribution-message">Nội dung chuyển khoản</label>
+          <textarea id="contribution-message" name="message" rows="4" maxlength="500" placeholder="Ví dụ: Ung ho SignTalk" required>{{ form_message }}</textarea>
+          <button class="form-submit" type="submit">Tạo mã QR đóng góp</button>
+          <p class="form-hint">Tổng trên trang là số tiền đã đăng ký tạo QR, không phải số tiền đã nhận.</p>
+          {% if payment_info %}
+          <section class="contribution-qr" aria-live="polite" aria-labelledby="qr-title">
+            <h3 id="qr-title" class="visually-hidden">Mã QR đóng góp</h3>
+            <img src="{{ payment_info.qr_url }}" alt="Mã QR VietQR cho khoản đóng góp">
+            <strong>{{ "{:,.0f}".format(payment_info.amount) }} ₫</strong>
+            <p>Người nhận: {{ payment_info.account_name }}</p>
+            <p>Nội dung: {{ payment_info.message }}</p>
+            <p>Mở ứng dụng ngân hàng để quét mã và xác nhận thông tin trước khi chuyển.</p>
+          </section>
+          {% endif %}
         </form>
       </section>
 

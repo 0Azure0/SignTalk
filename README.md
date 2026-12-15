@@ -51,7 +51,7 @@ SignTalk nhận diện một số ký hiệu bằng MediaPipe và mô hình phâ
 
 Tunnel chỉ hoạt động khi máy tính đang bật, có Internet và ứng dụng SignTalk đang chạy. Tên miền công khai cho phép người khác truy cập ứng dụng của bạn.
 
-Camera chỉ hoạt động khi được mở trong ngữ cảnh an toàn (localhost hoặc HTTPS). Khung hình được xử lý bởi ứng dụng SignTalk đang chạy trên máy của bạn.
+Camera chỉ hoạt động khi được mở trong ngữ cảnh an toàn (localhost hoặc HTTPS). Khung hình được xử lý bởi ứng dụng SignTalk đang chạy trên máy của bạn. Trên điện thoại, bấm **Đổi camera** khi camera đang bật để chuyển giữa camera trước và camera sau.
 Để MediaPipe bắt được tay ổn định, dùng ánh sáng đủ rõ, tránh ngược sáng và đưa bàn tay lại gần camera nhưng vẫn nằm trọn trong khung hình. Ứng dụng yêu cầu camera tối đa 1280×720 nếu thiết bị hỗ trợ; trình duyệt có thể chọn độ phân giải thấp hơn theo khả năng camera.
 
 Lần đầu mở ứng dụng, chọn **Đăng ký** để tạo tài khoản với tên hiển thị, tên đăng nhập và mật khẩu (tối thiểu 8 ký tự). Mật khẩu được lưu dưới dạng băm trong `data/users.sqlite3`; các lần sau đăng nhập bằng tên đăng nhập và mật khẩu. Hồ sơ người dùng hiển thị ngay trong giao diện. Đặt biến môi trường `SIGNTALK_SECRET_KEY` thành một giá trị bí mật cố định nếu cần giữ phiên đăng nhập ổn định sau khi khởi động lại ứng dụng.
@@ -62,13 +62,118 @@ Sau khi bật camera, SignTalk cập nhật kết quả ngay khi nhận diện �
 
 Trong thẻ **Nhận diện ký hiệu**, bật **Đọc kết quả** để phát âm thanh sau khi nhận diện ổn định; không cần đợi kết thúc cử chỉ. Nếu `audio/<nhãn>.mp3` tồn tại, SignTalk phát file thu sẵn đó; nhãn chưa có file sẽ dùng giọng tiếng Việt `vi-VN` của trình duyệt làm dự phòng. Tên file phải khớp với nhãn nội bộ trong `utils/strings.py` (không cần khớp chữ hoa/thường). Tắt tùy chọn để im lặng; trạng thái được lưu riêng theo tài khoản trên trình duyệt hiện tại.
 
+### Dịch chuỗi ký hiệu thành câu (thử nghiệm)
+
+Mỗi cử chỉ được nhận diện ổn định sẽ được thêm vào danh sách **Ghép ký hiệu thành câu**. Sau khi ký xong, chọn **Dịch thành câu** để tìm câu tiếng Việt gần nhất trong cặp dữ liệu `VSL10k.txt` và `Vie10k.txt` tại [`Parallel-Corpus-Vie-VSL-main/`](./Parallel-Corpus-Vie-VSL-main/). Hai tệp cần có cùng số dòng; mỗi dòng VSL được căn với dòng tiếng Việt tương ứng. Chọn **Xóa câu** để bắt đầu lại.
+
+Đây là tra cứu câu gần nhất, không phải mô hình dịch tổng quát. Kết quả chỉ xuất hiện khi chuỗi đủ gần với dữ liệu; mức tương đồng hiển thị không phải xác suất đúng. Chất lượng còn phụ thuộc vào độ chính xác của nhận diện từng ký hiệu và cách diễn đạt trong corpus. Corpus được cung cấp cho mục đích nghiên cứu/giáo dục; vui lòng ghi nhận nguồn theo README đi kèm khi tái sử dụng dữ liệu.
+
 ## Hướng dẫn và video mẫu
 
-Chọn **Hướng dẫn sử dụng** trong thanh điều hướng để mở trang hướng dẫn riêng. Thư viện liệt kê các từ vựng trong `utils/strings.py` và tự ghép video từ thư mục con tương ứng trong `Video_mau/`. Có thể tìm từ, lọc từ đã có/chưa có video, thêm nhiều file `.mp4` cho một từ rồi chọn clip muốn xem. Video mẫu luôn phát ở chế độ tắt tiếng. Từ chưa có video sẽ hiện trạng thái **Video mẫu sẽ bổ sung sau**.
+Chọn **Hướng dẫn sử dụng** trong thanh điều hướng để mở trang hướng dẫn riêng. Thư viện liệt kê các từ vựng trong `utils/strings.py` và tự ghép video từ thư mục con tương ứng trong `Video_mau/`. Có thể tìm từ, lọc từ đã có/chưa có video, chọn hiển thị 2, 3 hoặc 4 video trên mỗi hàng (mặc định 2), thêm nhiều file `.mp4` cho một từ rồi chọn clip muốn xem. Video mẫu luôn phát ở chế độ tắt tiếng. Từ chưa có video sẽ hiện trạng thái **Video mẫu sẽ bổ sung sau**.
 
 ## Đánh giá và đóng góp
 
-Trang **Đánh giá** cho phép mỗi tài khoản chấm từ 1 đến 5 sao, gửi nhận xét và cập nhật đánh giá của mình; đánh giá được lưu trong `data/users.sqlite3`. Trang **Đóng góp** ghi nhận mức tiền dự kiến hỗ trợ duy trì dự án. Đây chưa phải giao dịch và ứng dụng chưa nhận tiền; cần cấu hình, công bố phương thức thanh toán trước khi sử dụng để thu nhận đóng góp thực tế.
+Trang **Đánh giá** cho phép mỗi tài khoản chấm từ 1 đến 5 sao, gửi nhận xét và cập nhật đánh giá của mình; đánh giá được lưu trong `data/users.sqlite3`.
+
+Trang **Đóng góp** cung cấp chế độ chuyển khoản bằng mã QR VietQR. Chế độ này yêu cầu người dùng đã đăng nhập và máy chủ phải được cấu hình tài khoản ngân hàng nhận tiền trước khi khởi động ứng dụng.
+
+### Các thông tin cần chuẩn bị
+
+- `SIGNTALK_VIETQR_BANK_ID`: mã ngân hàng trong VietQR, ví dụ mã Vietcombank là `VCB`. Xem mã đúng với ngân hàng đang nhận tiền trên trang VietQR.
+- `SIGNTALK_VIETQR_ACCOUNT_NO`: số tài khoản nhận tiền, chỉ nhập số tài khoản, không nhập khoảng trắng hay dấu gạch ngang.
+- `SIGNTALK_VIETQR_ACCOUNT_NAME`: tên chủ tài khoản hoặc tên hiển thị trên tài khoản nhận tiền.
+
+Ba biến môi trường bắt buộc phải khác rỗng. Không lưu số tài khoản, tên chủ tài khoản hoặc thông tin nhạy cảm trong mã nguồn, ảnh chụp màn hình hay commit Git.
+
+### Cấu hình khi chạy trên máy Windows
+
+Mở PowerShell trong thư mục gốc của SignTalk, thay giá trị mẫu bằng thông tin tài khoản thật rồi chạy:
+
+```powershell
+$env:SIGNTALK_VIETQR_BANK_ID = "VCB"
+$env:SIGNTALK_VIETQR_ACCOUNT_NO = "1234567890"
+$env:SIGNTALK_VIETQR_ACCOUNT_NAME = "NGUYEN VAN A"
+python main.py
+```
+
+Hoặc khởi động bằng `run.bat`. Lần đầu chạy file, terminal sẽ hỏi từng thông tin:
+
+```powershell
+.\run.bat
+```
+
+`run.bat` lưu ba giá trị bằng `setx` sau khi bạn nhập. Những lần sau, file tự đọc tài khoản đã lưu và hỏi:
+
+```text
+Da luu tai khoan VietQR. Ban co muon doi tai khoan? (Y/N, mac dinh N):
+```
+
+Nhấn Enter hoặc nhập `N` để tiếp tục dùng tài khoản cũ. Nhập `Y` để nhập lại mã ngân hàng, số tài khoản và tên chủ tài khoản mới.
+
+Các biến đặt bằng `$env:` chỉ có hiệu lực trong cửa sổ PowerShell/cmd đang mở. Khi muốn cấu hình thủ công cho máy chủ chạy lâu dài, có thể lưu theo tài khoản người dùng Windows bằng Command Prompt:
+
+```bat
+setx SIGNTALK_VIETQR_BANK_ID "VCB"
+setx SIGNTALK_VIETQR_ACCOUNT_NO "1234567890"
+setx SIGNTALK_VIETQR_ACCOUNT_NAME "NGUYEN VAN A"
+```
+
+Sau lệnh `setx`, đóng hoàn toàn VS Code (không chỉ đóng terminal), mở lại VS Code và mở một terminal mới trước khi chạy SignTalk. Với ứng dụng đã khởi động bằng `run.bat`, các biến chỉ được nạp lần đầu khi tiến trình Python bắt đầu; phải dừng ứng dụng rồi khởi động lại sau khi thay đổi biến. Có thể kiểm tra biến trong PowerShell bằng:
+
+```powershell
+Get-ChildItem Env:SIGNTALK_VIETQR*
+```
+
+Chỉ dùng thông tin tài khoản thử nghiệm cho máy của riêng bạn; đối với máy nhiều người dùng, nên giới hạn quyền truy cập trang quản trị hoặc cung cấp tài khoản nhận tiền do quản trị viên quản lý.
+
+### Cấu hình khi triển khai công khai
+
+Nếu ứng dụng chạy qua Cloudflare Tunnel, cấu hình ba biến môi trường trong phiên/cửa sổ khởi động ứng dụng trước khi chạy `run.bat`, sau đó giữ ứng dụng và tunnel hoạt động. Ví dụ nếu tunnel đang trỏ `https://signtalk.com.vn`, người đóng góp truy cập trang **Đóng góp** trên địa chỉ HTTPS để QR được tạo.
+
+Nếu triển khai lên Vercel hoặc nền tảng tương tự:
+
+1. Mở phần **Settings > Environment Variables** của dự án.
+2. Thêm đủ ba biến `SIGNTALK_VIETQR_BANK_ID`, `SIGNTALK_VIETQR_ACCOUNT_NO`, `SIGNTALK_VIETQR_ACCOUNT_NAME`.
+3. Chọn môi trường triển khai phù hợp (Production và Preview nếu cần).
+4. Redeploy ứng dụng để ứng dụng tải lại các biến môi trường.
+
+Không đưa tên biến hoặc giá trị vào `vercel.json`, không commit chúng vào `.env` nếu `.env` đã được theo dõi Git. Nếu nền tảng cho phép, bật tính năng chỉ hiển thị giá trị cho biến production để hạn chế truy cập.
+
+### Cách người dùng thực hiện chuyển khoản
+
+1. Mở SignTalk và đăng nhập.
+2. Chọn **Đóng góp** trong thanh điều hướng.
+3. Nhập **Số tiền (VND)** bằng số nguyên dương, không dùng dấu chấm hoặc dấu phẩy. Ví dụ: `50000`.
+4. Nhập **Nội dung chuyển khoản**. Trường này bắt buộc và tối đa 500 ký tự. Ví dụ: `Ung ho SignTalk`.
+5. Chọn **Tạo mã QR đóng góp**.
+6. Kiểm tra kỹ số tiền, tên người nhận và nội dung hiển thị dưới QR.
+7. Mở ứng dụng ngân hàng hỗ trợ VietQR, quét mã rồi xác nhận giao dịch trong ứng dụng ngân hàng.
+
+Mã QR được lấy trực tiếp từ dịch vụ `img.vietqr.io`. SignTalk gửi số tiền và nội dung chuyển khoản tới dịch vụ tạo QR; không gửi mật khẩu, mã OTP, thông tin thẻ hay nội dung đăng nhập tới VietQR.
+
+### Ý nghĩa dữ liệu đang lưu
+
+Mỗi lần nhấn tạo QR, ứng dụng ghi một bản ghi vào bảng `contributions` trong `data/users.sqlite3` với tài khoản tạo QR, số tiền và nội dung. Tổng số lượt và tổng số tiền trên trang là tổng các lượt tạo QR, **không phải số tiền đã nhận**.
+
+SignTalk hiện không tích hợp webhook, API tra soát hay callback của ngân hàng nên không thể tự xác nhận tài khoản đã nhận tiền, tránh trùng giao dịch hoặc đánh dấu trạng thái đã thanh toán. Quản trị viên cần đối soát qua sao kê ngân hàng khi cần xác nhận thực tế.
+
+### Kiểm tra sau cấu hình
+
+1. Khởi động lại ứng dụng sau khi thay đổi ba biến môi trường.
+2. Đăng nhập tài khoản hợp lệ.
+3. Mở trang **Đóng góp**. Khi ba biến đã được nạp, trang không hiển thị cảnh báo “máy chủ chưa được cấu hình”.
+4. Nhập số tiền và nội dung hợp lệ, chọn tạo QR.
+5. Kiểm tra QR hiển thị đúng tên chủ tài khoản, số tiền và nội dung.
+6. Dùng ứng dụng ngân hàng quét QR ở môi trường thử nghiệm và **không xác nhận chuyển khoản nếu chưa muốn gửi tiền thật**.
+
+### Xử lý lỗi thường gặp
+
+- **“Chưa cấu hình tài khoản nhận tiền VietQR”**: một hoặc cả ba biến môi trường chưa được đặt. Kiểm tra lại biến trong phiên terminal hoặc phần Environment Variables của nền tảng triển khai rồi khởi động lại.
+- **Trang Đóng góp không hiển thị QR**: đăng nhập lại để xác nhận phiên CSRF, nhập số tiền lớn hơn `0`, nhập nội dung không rỗng và tối đa 500 ký tự.
+- **QR hiển thị sai tên hoặc sai tài khoản**: dừng sử dụng, kiểm tra lại `SIGNTALK_VIETQR_BANK_ID`, `SIGNTALK_VIETQR_ACCOUNT_NO` và `SIGNTALK_VIETQR_ACCOUNT_NAME`, sau đó khởi động lại ứng dụng.
+- **Không tải được ảnh QR**: kiểm tra kết nối Internet, firewall/proxy và việc truy cập `https://img.vietqr.io`.
+- **QR chạy trên máy tính cục bộ nhưng người dùng khác không quét được**: QR không phụ thuộc địa chỉ máy chủ; vấn đề thường do thiếu Internet, dịch vụ VietQR bị chặn hoặc tài khoản ngân hàng chưa nhận diện được QR. Bản thân máy chủ SignTalk vẫn cần chạy và truy cập công khai khi người dùng ở ngoài mạng.
 
 ## Ký hiệu được hỗ trợ
 

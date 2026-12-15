@@ -1,7 +1,15 @@
 const searchInput = document.getElementById("sample-search-input");
 const statusFilter = document.getElementById("sample-status-filter");
+const columnsSelect = document.getElementById("sample-columns");
 const sampleCards = [...document.querySelectorAll(".sample-card")];
 const noResults = document.getElementById("sample-no-results");
+const sampleGrid = document.getElementById("sample-grid");
+
+if (columnsSelect && sampleGrid) {
+  columnsSelect.addEventListener("change", () => {
+    sampleGrid.style.setProperty("--sample-columns", columnsSelect.value);
+  });
+}
 
 for (const card of sampleCards) {
   const player = card.querySelector(".sample-player");

@@ -4,9 +4,10 @@ import secrets
 import sqlite3
 import unicodedata
 from contextlib import contextmanager
-from functools import wraps
+from functools import lru_cache, wraps
 from pathlib import Path
 from threading import Lock
+from urllib.parse import quote, urlencode
 
 import cv2
 import mediapipe as mp
@@ -32,6 +33,7 @@ from config import (
 )
 from utils.feature_extraction import extract_features, extract_hand_result
 from utils.model import ASLClassificationModel
+from utils.sentence_translation import SentenceTranslator
 from utils.strings import ExpressionHandler
 
 
@@ -50,9 +52,13 @@ else:
 DATA_DIRECTORY = BASE_DIR / "data"
 AUDIO_DIRECTORY = BASE_DIR / "audio"
 VIDEO_SAMPLE_DIRECTORY = BASE_DIR / "Video_mau"
+PARALLEL_CORPUS_DIRECTORY = BASE_DIR / "Parallel-Corpus-Vie-VSL-main"
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".ogg", ".wav"}
 VIDEO_EXTENSIONS = {".mp4", ".m4v", ".mov", ".webm"}
 DATA_EXTENSIONS = {".npy"}
+VIETQR_BANK_ID = os.environ.get("SIGNTALK_VIETQR_BANK_ID", "").strip()
+VIETQR_ACCOUNT_NO = os.environ.get("SIGNTALK_VIETQR_ACCOUNT_NO", "").strip()
+VIETQR_ACCOUNT_NAME = os.environ.get("SIGNTALK_VIETQR_ACCOUNT_NAME", "").strip()
 
 
 def normalize_label(label):
@@ -206,7 +212,9 @@ def csrf_token():
 
 
 def validate_csrf_token():
-    submitted_token = request.form.get("csrf_token", "")
+    submitted_token = request.form.get("csrf_token") or request.headers.get(
+        "X-CSRF-Token", ""
+    )
     stored_token = session.get("_csrf_token", "")
     return bool(stored_token) and secrets.compare_digest(submitted_token, stored_token)
 
@@ -221,6 +229,20 @@ def login_required(view):
         return view(*args, **kwargs)
 
     return wrapped_view
+
+
+@lru_cache(maxsize=1)
+def get_sentence_translator():
+    translator = SentenceTranslator.from_files(
+        PARALLEL_CORPUS_DIRECTORY / "Vie10k.txt",
+        PARALLEL_CORPUS_DIRECTORY / "VSL10k.txt",
+    )
+    if translator.skipped_pair_count:
+        app.logger.warning(
+            "Skipped %s non-lexical pairs in the Vietnamese–VSL corpus",
+            translator.skipped_pair_count,
+        )
+    return translator
 
 
 initialize_database()
@@ -365,35 +387,48 @@ def reviews():
 @app.route("/contribute", methods=["GET", "POST"])
 @login_required
 def contribute():
+    payment_info = None
+    form_amount = ""
+    form_message = ""
     if request.method == "POST":
         if not validate_csrf_token():
             flash("Phiên gửi đóng góp đã hết hạn. Vui lòng thử lại.", "error")
             return redirect(url_for("contribute"))
 
+        form_amount = request.form.get("amount_vnd", "")
+        form_message = request.form.get("message", "").strip()
         try:
-            amount = int(request.form.get("amount_vnd", ""))
+            amount = int(form_amount)
         except ValueError:
             amount = 0
-        message = request.form.get("message", "").strip()
         if not 0 < amount <= 9223372036854775807:
             flash("Số tiền phải lớn hơn 0 và nằm trong giới hạn cho phép.", "error")
-        elif len(message) > 500:
+        elif not form_message:
+            flash("Vui lòng nhập nội dung chuyển khoản.", "error")
+        elif len(form_message) > 500:
             flash("Lời nhắn không được vượt quá 500 ký tự.", "error")
+        elif not all((VIETQR_BANK_ID, VIETQR_ACCOUNT_NO, VIETQR_ACCOUNT_NAME)):
+            flash(
+                "Chưa cấu hình tài khoản nhận tiền VietQR. Vui lòng liên hệ quản trị viên.",
+                "error",
+            )
         else:
             with get_db_connection() as connection:
-                connection.execute(
+                cursor = connection.execute(
                     """
                     INSERT INTO contributions (user_id, amount_vnd, message)
                     VALUES (?, ?, ?)
                     """,
-                    (session["user_id"], amount, message),
+                    (session["user_id"], amount, form_message),
                 )
+            session["contribution_qr_id"] = cursor.lastrowid
             flash(
-                "Đã ghi nhận mức đóng góp dự kiến. Đây chưa phải giao dịch thanh toán.",
+                "Đã tạo mã QR. Vui lòng kiểm tra đúng người nhận và số tiền trong ứng dụng ngân hàng.",
                 "success",
             )
             return redirect(url_for("contribute"))
 
+    payment_id = session.pop("contribution_qr_id", None)
     with get_db_connection() as connection:
         user = connection.execute(
             "SELECT id, username, display_name FROM users WHERE id = ?",
@@ -408,6 +443,42 @@ def contribute():
             FROM contributions
             """
         ).fetchone()
+        if payment_id is not None and all(
+            (VIETQR_BANK_ID, VIETQR_ACCOUNT_NO, VIETQR_ACCOUNT_NAME)
+        ):
+            contribution = connection.execute(
+                """
+                SELECT amount_vnd, message FROM contributions
+                WHERE id = ? AND user_id = ?
+                """,
+                (payment_id, user["id"]),
+            ).fetchone()
+            if contribution:
+                form_amount = str(contribution["amount_vnd"])
+                form_message = contribution["message"]
+                qr_parameters = urlencode(
+                    {
+                        "amount": contribution["amount_vnd"],
+                        "addInfo": contribution["message"],
+                        "accountName": VIETQR_ACCOUNT_NAME,
+                    }
+                )
+                qr_path = "-".join(
+                    quote(value, safe="")
+                    for value in (
+                        VIETQR_BANK_ID,
+                        VIETQR_ACCOUNT_NO,
+                        "compact2.png",
+                    )
+                )
+                payment_info = {
+                    "amount": contribution["amount_vnd"],
+                    "message": contribution["message"],
+                    "account_name": VIETQR_ACCOUNT_NAME,
+                    "qr_url": (
+                        f"https://img.vietqr.io/image/{qr_path}?{qr_parameters}"
+                    ),
+                }
 
     return render_template(
         "contribute.html",
@@ -416,6 +487,12 @@ def contribute():
         active_page="contribute",
         contribution_count=contribution_stats["count"],
         contribution_total=contribution_stats["total"],
+        payment_info=payment_info,
+        form_amount=form_amount,
+        form_message=form_message,
+        vietqr_configured=all(
+            (VIETQR_BANK_ID, VIETQR_ACCOUNT_NO, VIETQR_ACCOUNT_NAME)
+        ),
     )
 
 
@@ -499,6 +576,52 @@ def audio_file(filename):
 @login_required
 def sample_video(filename):
     return send_from_directory(VIDEO_SAMPLE_DIRECTORY, filename, conditional=True)
+
+
+@app.post("/api/translate")
+@login_required
+def translate_sentence():
+    if not validate_csrf_token():
+        return jsonify(error="Phiên yêu cầu đã hết hạn. Vui lòng tải lại trang."), 400
+    if not request.is_json:
+        return jsonify(error="Yêu cầu phải có nội dung JSON hợp lệ."), 400
+
+    payload = request.get_json(silent=True)
+    signs = payload.get("signs") if isinstance(payload, dict) else None
+    if (
+        not isinstance(signs, list)
+        or not signs
+        or len(signs) > 60
+        or any(
+            not isinstance(sign, str) or not sign.strip() or len(sign) > 100
+            for sign in signs
+        )
+    ):
+        return jsonify(
+            error="Câu cần có từ 1 đến 60 ký hiệu hợp lệ."
+        ), 400
+
+    try:
+        translator = get_sentence_translator()
+    except FileNotFoundError:
+        app.logger.exception("Không tìm thấy các tệp corpus Việt–VSL")
+        return jsonify(error="Không tìm thấy dữ liệu corpus Việt–VSL trên máy chủ."), 503
+    except ValueError:
+        app.logger.exception("Corpus Việt–VSL không hợp lệ")
+        return jsonify(error="Dữ liệu corpus Việt–VSL không hợp lệ."), 503
+
+    try:
+        result = translator.translate(signs)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
+    return jsonify(
+        matched=result["matched"],
+        ambiguous=result["ambiguous"],
+        translation=result["translation"],
+        matched_vsl=result["matched_vsl"],
+        similarity=result["similarity"],
+    )
 
 
 @app.post("/api/predict")

@@ -1,5 +1,4 @@
 import pickle
-
 from utils.feature_extraction import normalize_hand_features
 
 
