@@ -1,0 +1,45 @@
+Grouped cross-validation metrics
+Samples: 52240
+Classes: 31
+Groups: 155
+Folds: 5
+Accuracy: 0.847320
+Macro F1: 0.869757
+
+              precision    recall  f1-score   support
+
+       Am_ap       0.85      0.98      0.91       880
+    An_tuong       0.63      0.94      0.76       872
+      Bac_si       0.97      0.95      0.96        66
+    Cham_soc       0.89      0.95      0.92      1378
+ Chien_thang       0.68      1.00      0.81       148
+   Chung_toi       0.91      0.97      0.94      1694
+    Dao_dien       0.88      0.96      0.92      2316
+   De_thuong       0.99      1.00      0.99      1162
+     Dia_chi       0.88      0.92      0.90      1887
+  Dien_thoai       0.83      0.80      0.82      3922
+     Ghen_ti       0.88      0.92      0.90      1944
+     Hoc_tap       0.84      0.88      0.86       793
+    Kha_nang       0.55      0.52      0.53      1513
+   Khoe_manh       0.79      0.90      0.85      1408
+     Ki_hieu       0.84      0.72      0.78       874
+    Kich_ban       0.79      0.85      0.82      1310
+    Kip_thoi       0.92      0.92      0.92      1348
+     Moi_mat       0.89      0.69      0.78      2903
+     Moi_tay       0.94      0.92      0.93      3090
+   Nhap_khau       0.87      0.89      0.88      2293
+      So_Hai       0.95      0.97      0.96      1508
+    So_Khong       0.90      0.97      0.94      1108
+      So_mui       0.90      0.94      0.92      2478
+     Tham_an       0.66      0.75      0.70      4393
+ Toi_yeu_ban       0.95      0.95      0.95       890
+     Tra_sua       0.94      0.93      0.94       298
+   Trao_tang       0.83      0.76      0.79       835
+  Vien_thuoc       0.89      0.85      0.87      1254
+     Xin_loi       0.85      0.68      0.76      5904
+ bình_thường       0.97      1.00      0.99       889
+    xin_chào       0.99      1.00      0.99       882
+
+    accuracy                           0.85     52240
+   macro avg       0.86      0.89      0.87     52240
+weighted avg       0.85      0.85      0.85     52240

@@ -1,8 +1,8 @@
 @echo off
 setlocal
 
-set "ROOT=%~dp0"
-set "VIDEOS_DIR=%ROOT%videos"
+set "ROOT=%~dp0..\..\"
+set "VIDEOS_DIR=%ROOT%Videos_Train"
 set "DATA_DIR=%ROOT%data"
 set "CACHE_DIR=%ROOT%processed\video_npy_cache"
 set "PYTHON=%ROOT%.venv\Scripts\python.exe"
@@ -16,7 +16,7 @@ if not exist "%PYTHON%" (
 )
 
 if not exist "%VIDEOS_DIR%\" (
-    echo [LOI] Khong tim thay thu muc videos.
+    echo [LOI] Khong tim thay thu muc Videos_Train.
     goto failed
 )
 
@@ -24,7 +24,7 @@ if not exist "%CACHE_DIR%\" mkdir "%CACHE_DIR%"
 
 dir /b /ad "%VIDEOS_DIR%" >nul 2>nul
 if errorlevel 1 (
-    echo [LOI] Khong co thu muc lop nao trong videos.
+    echo [LOI] Khong co thu muc lop nao trong Videos_Train.
     goto failed
 )
 
@@ -35,7 +35,7 @@ for /d %%D in ("%VIDEOS_DIR%\*") do (
 
 echo.
 echo Da cache xong cac lop video chua xu ly.
-echo Chay Train_From_NPY.bat de huan luyen model.
+echo Chay training\Model_1_Frame\Train_From_NPY.bat de huan luyen model.
 pause
 exit /b 0
 

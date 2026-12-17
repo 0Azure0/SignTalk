@@ -1,0 +1,42 @@
+Video-level cross-validation metrics
+Videos: 471
+Classes: 29
+Folds: 3
+Accuracy: 0.660297
+Macro F1: 0.676655
+
+              precision    recall  f1-score   support
+
+       Am_ap       0.82      1.00      0.90         9
+    An_tuong       0.83      0.62      0.71         8
+      Bac_si       1.00      1.00      1.00         3
+    Cham_soc       0.86      0.67      0.75        18
+ Chien_thang       0.80      0.80      0.80        10
+   Chung_toi       1.00      0.30      0.46        10
+    Dao_dien       0.73      0.57      0.64        14
+   De_thuong       0.88      0.64      0.74        11
+     Dia_chi       0.88      0.47      0.61        15
+  Dien_thoai       0.92      1.00      0.96        12
+     Ghen_ti       0.83      0.67      0.74        30
+     Hoc_tap       0.74      0.81      0.77        21
+    Kha_nang       0.60      0.84      0.70        25
+   Khoe_manh       0.80      0.67      0.73        18
+     Ki_hieu       1.00      0.29      0.44        14
+    Kich_ban       1.00      0.72      0.84        18
+    Kip_thoi       0.93      0.72      0.81        18
+     Moi_mat       0.73      0.76      0.75        29
+     Moi_tay       0.77      0.56      0.65        18
+   Nhap_khau       0.50      0.29      0.36        21
+      So_Hai       0.96      0.96      0.96        24
+    So_Khong       0.94      0.94      0.94        16
+      So_mui       0.50      0.56      0.53        18
+     Tham_an       0.28      0.45      0.34        22
+ Toi_yeu_ban       1.00      0.42      0.59        12
+     Tra_sua       1.00      1.00      1.00         9
+   Trao_tang       0.00      0.00      0.00         6
+  Vien_thuoc       0.60      0.50      0.55        18
+     Xin_loi       0.24      0.75      0.36        24
+
+    accuracy                           0.66       471
+   macro avg       0.76      0.65      0.68       471
+weighted avg       0.74      0.66      0.67       471

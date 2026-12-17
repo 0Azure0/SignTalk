@@ -7,9 +7,14 @@ processed/
 scripts/__pycache__/
 utils/__pycache__/
 videos/
+/Videos_Train/
+/Videos_Validation/
+/Videos_Test/
 *.zip
 *.bat
-!Cache_Videos_To_NPY.bat
-!Train_From_NPY.bat
-!Start_SignTalk_Tunnel.bat
+!bat/
+!bat/**/*.bat
+!training/
+!training/**/*.bat
+models/backups/
 .vercel

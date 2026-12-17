@@ -4,7 +4,7 @@ Sign-Language-Classification project.
 
 Folder example:
 
-videos/
+Videos_Train/
 ├── Me/
 │   ├── 01.mp4
 │   ├── 02.mp4
@@ -17,7 +17,7 @@ videos/
 
 Run:
 
-python scripts/video_to_data.py --input "videos/Me" --pose_name="Me"
+python scripts/video_to_data.py --input "Videos_Train/Me" --pose_name="Me"
 
 The generated file will be:
 
@@ -60,21 +60,8 @@ from utils.feature_extraction import (
     extract_features,
     extract_hand_result,
 )
+from utils.video_formats import VIDEO_EXTENSIONS
 from config import HAND_DETECTION_CONFIDENCE, HAND_MODEL_COMPLEXITY
-
-
-# ============================================================
-# SUPPORTED VIDEO TYPES
-# ============================================================
-
-VIDEO_EXTENSIONS = {
-    ".mp4",
-    ".avi",
-    ".mov",
-    ".mkv",
-    ".webm",
-    ".wmv",
-}
 
 
 # ============================================================
@@ -126,6 +113,7 @@ def process_video(
     hands,
     step: int,
     require_hand: bool = False,
+    max_dimension: int = 0,
 ) -> tuple[list[np.ndarray], int, int]:
 
     """
@@ -166,6 +154,11 @@ def process_video(
         Số frame không thể tạo feature.
     """
 
+    if step < 1:
+        raise ValueError("step must be at least 1")
+    if max_dimension < 0:
+        raise ValueError("max_dimension cannot be negative")
+
     cap = cv2.VideoCapture(str(video_path))
 
     if not cap.isOpened():
@@ -202,6 +195,17 @@ def process_video(
 
         if (total_frames - 1) % step != 0:
             continue
+
+        if max_dimension:
+            height, width = image.shape[:2]
+            largest_dimension = max(height, width)
+            if largest_dimension > max_dimension:
+                scale = max_dimension / largest_dimension
+                image = cv2.resize(
+                    image,
+                    (round(width * scale), round(height * scale)),
+                    interpolation=cv2.INTER_AREA,
+                )
 
         # ====================================================
         # BGR -> RGB

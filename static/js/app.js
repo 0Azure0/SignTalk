@@ -8,6 +8,9 @@ const cameraFooter = document.getElementById("camera-footer");
 const livePill = document.getElementById("live-pill");
 const toast = document.getElementById("toast");
 const speechToggle = document.getElementById("speech-toggle");
+const studio = document.getElementById("studio");
+const sequenceModelAvailable =
+  studio.dataset.temporalModelAvailable === "true";
 const sentenceSignList = document.getElementById("sentence-sign-list");
 const translateSentenceButton = document.getElementById("translate-sentence");
 const clearSentenceButton = document.getElementById("clear-sentence");
@@ -35,6 +38,11 @@ let gesturePredictions = [];
 let gestureAudioUrls = new Map();
 let gestureFrameCount = 0;
 let spokenGestureLabel = null;
+let gestureRawPredictions = [];
+let gestureSequenceFeatures = [];
+let latestGestureId = 0;
+let sentenceGeneration = 0;
+let sequencePredictionQueue = Promise.resolve();
 let sentenceSigns = [];
 let translationPending = false;
 let translationRequestId = 0;
@@ -89,6 +97,7 @@ function addSentenceSign(sign) {
 
 function clearSentence() {
   sentenceSigns = [];
+  sentenceGeneration += 1;
   translationRequestId += 1;
   translationPending = false;
   sentenceTranslation.textContent = "Câu tiếng Việt sẽ hiển thị tại đây.";
@@ -144,6 +153,64 @@ async function translateSentence() {
       renderSentenceSigns();
     }
   }
+}
+
+function queueSequencePrediction(
+  sequence,
+  fallbackLabel,
+  fallbackDisplayLabel,
+  agreement,
+  frameCount,
+  gestureId,
+) {
+  const generation = sentenceGeneration;
+  const sequenceCopy = sequence.map((frame) => frame.slice());
+  const runPrediction = async () => {
+    let finalDisplayLabel = fallbackDisplayLabel;
+    let audioUrl = null;
+    let usedTemporalModel = false;
+    try {
+      const response = await fetch("/api/predict_sequence", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": studio.dataset.csrfToken,
+        },
+        body: JSON.stringify({
+          sequence: sequenceCopy,
+          fallback_label: fallbackLabel,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Không thể phân tích chuỗi chuyển động.");
+      }
+      finalDisplayLabel = result.display_label;
+      audioUrl = result.audio_url;
+      usedTemporalModel = result.used_temporal_model;
+    } catch (error) {
+      if (generation === sentenceGeneration) {
+        showToast(error.message || "Không thể phân tích chuỗi chuyển động.");
+      }
+    }
+
+    if (generation !== sentenceGeneration) return;
+    addSentenceSign(finalDisplayLabel);
+    if (gestureId !== latestGestureId) return;
+
+    document.getElementById("result-word").innerHTML =
+      `${escapeHtml(finalDisplayLabel)}<span class="result-period">.</span>`;
+    document.getElementById("result-description").textContent =
+      `${usedTemporalModel ? "Đã phân tích chuỗi chuyển động" : "Dùng kết quả khung hình dự phòng"} · ${frameCount} khung hình · ${agreement}% đồng thuận`;
+    if (finalDisplayLabel !== spokenGestureLabel) {
+      speakResult(finalDisplayLabel, audioUrl);
+      spokenGestureLabel = finalDisplayLabel;
+    }
+  };
+  sequencePredictionQueue = sequencePredictionQueue.then(
+    runPrediction,
+    runPrediction,
+  );
 }
 
 function updateSpeechToggle() {
@@ -285,12 +352,15 @@ function measureMotion(current, previous) {
 }
 
 function resetGesture() {
+  latestGestureId += 1;
   scanPhase = "scanning";
   gestureStartedAt = 0;
   lastMotionAt = 0;
   lastHandAt = 0;
   previousLandmarks = null;
   gesturePredictions = [];
+  gestureRawPredictions = [];
+  gestureSequenceFeatures = [];
   gestureAudioUrls = new Map();
   gestureFrameCount = 0;
   spokenGestureLabel = null;
@@ -375,21 +445,44 @@ function finishGesture(message) {
   if (scanPhase !== "recording") return;
   scanPhase = "scanning";
   const winner = getWinningPrediction(gesturePredictions);
+  const rawWinner = getWinningPrediction(gestureRawPredictions);
   const agreement = winner ? Math.round((winner[1] / gesturePredictions.length) * 100) : 0;
 
   if (winner) {
-    if (gesturePredictions.length >= 3 && agreement >= 60) {
+    const stablePrediction = gesturePredictions.length >= 3 && agreement >= 60;
+    if (
+      sequenceModelAvailable &&
+      gestureSequenceFeatures.length >= 4 &&
+      rawWinner
+    ) {
+      document.getElementById("result-word").innerHTML =
+        `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
+      document.getElementById("result-description").textContent =
+        `Đang phân tích ${gestureSequenceFeatures.length} khung hình chuyển động…`;
+      queueSequencePrediction(
+        gestureSequenceFeatures,
+        rawWinner[0],
+        winner[0],
+        agreement,
+        gestureFrameCount,
+        latestGestureId,
+      );
+    } else if (stablePrediction) {
       addSentenceSign(winner[0]);
+      document.getElementById("result-word").innerHTML =
+        `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
+      document.getElementById("result-description").textContent =
+        `Đã tổng hợp ${gestureFrameCount} khung hình · ${agreement}% khung hình đồng thuận`;
+      if (winner[0] !== spokenGestureLabel) {
+        speakResult(winner[0], gestureAudioUrls.get(winner[0]));
+        spokenGestureLabel = winner[0];
+      }
     } else {
       showToast("Ký hiệu chưa đủ ổn định nên chưa được thêm vào câu.");
-    }
-    document.getElementById("result-word").innerHTML =
-      `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
-    document.getElementById("result-description").textContent =
-      `Đã tổng hợp ${gestureFrameCount} khung hình · ${agreement}% khung hình đồng thuận`;
-    if (winner[0] !== spokenGestureLabel) {
-      speakResult(winner[0], gestureAudioUrls.get(winner[0]));
-      spokenGestureLabel = winner[0];
+      document.getElementById("result-word").innerHTML =
+        `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
+      document.getElementById("result-description").textContent =
+        `Đã tổng hợp ${gestureFrameCount} khung hình · ${agreement}% khung hình đồng thuận`;
     }
   } else {
     document.getElementById("result-word").innerHTML =
@@ -420,8 +513,11 @@ function consumeFrame(result) {
       scanPhase = "recording";
       gestureStartedAt = now;
       lastMotionAt = now;
+      latestGestureId += 1;
       previousLandmarks = null;
       gesturePredictions = [];
+      gestureRawPredictions = [];
+      gestureSequenceFeatures = [];
       gestureAudioUrls = new Map();
       gestureFrameCount = 0;
       spokenGestureLabel = null;
@@ -436,6 +532,10 @@ function consumeFrame(result) {
     previousLandmarks = result.hand_landmarks;
     lastHandAt = now;
     gesturePredictions.push(result.display_label);
+    gestureRawPredictions.push(result.label);
+    if (sequenceModelAvailable && result.sequence_features) {
+      gestureSequenceFeatures.push(result.sequence_features);
+    }
     if (result.audio_url) {
       gestureAudioUrls.set(result.display_label, result.audio_url);
     }
@@ -448,7 +548,11 @@ function consumeFrame(result) {
         `Đang nhận diện trực tiếp · ${gestureFrameCount} khung hình`;
     }
     const stableSpeechLabel = getStableSpeechLabel(gesturePredictions);
-    if (stableSpeechLabel && stableSpeechLabel !== spokenGestureLabel) {
+    if (
+      !sequenceModelAvailable &&
+      stableSpeechLabel &&
+      stableSpeechLabel !== spokenGestureLabel
+    ) {
       speakResult(stableSpeechLabel, gestureAudioUrls.get(stableSpeechLabel));
       spokenGestureLabel = stableSpeechLabel;
     }
@@ -511,6 +615,46 @@ function escapeHtml(value) {
   return element.innerHTML;
 }
 
+function getCameraFacingMode(stream, fallback) {
+  const track = stream?.getVideoTracks?.()[0];
+  const facingMode = track?.getSettings?.()?.facingMode;
+  return facingMode === "user" || facingMode === "environment"
+    ? facingMode
+    : fallback;
+}
+
+function getCameraFacingModeFromLabel(label) {
+  if (/back|rear|environment|facing\s*back/i.test(label)) return "environment";
+  if (/front|user|selfie|facetime|facing\s*front/i.test(label)) return "user";
+  return null;
+}
+
+function getCameraConstraints(deviceId, facingMode) {
+  const videoConstraints = {
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+  };
+  if (deviceId) {
+    videoConstraints.deviceId = { exact: deviceId };
+  } else {
+    videoConstraints.facingMode = { ideal: facingMode };
+  }
+  return { audio: false, video: videoConstraints };
+}
+
+function getCameraSwitchErrorMessage(error) {
+  if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
+    return "Trình duyệt chưa cho phép truy cập camera. Hãy kiểm tra quyền camera của trang.";
+  }
+  if (error.name === "NotReadableError" || error.name === "AbortError") {
+    return "Camera đang bận hoặc chưa sẵn sàng. Hãy đóng ứng dụng khác đang dùng camera rồi thử lại.";
+  }
+  if (error.name === "NotFoundError" || error.name === "OverconstrainedError") {
+    return "Trình duyệt không mở được camera còn lại. Lỗi này không khẳng định điện thoại không có camera sau.";
+  }
+  return "Không thể đổi camera. Hãy thử lại hoặc tải lại trang.";
+}
+
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
     showToast("Trình duyệt không hỗ trợ camera. Hãy mở SignTalk bằng Chrome hoặc Edge.");
@@ -527,6 +671,7 @@ async function startCamera() {
         height: { ideal: 720 },
       },
     });
+    cameraFacingMode = getCameraFacingMode(cameraStream, cameraFacingMode);
     video.srcObject = cameraStream;
     video.classList.toggle("is-mirrored", cameraFacingMode === "user");
     await video.play();
@@ -559,35 +704,154 @@ async function startCamera() {
 async function switchCamera() {
   if (!cameraStream || !navigator.mediaDevices?.getUserMedia) return;
   const activeStream = cameraStream;
-  const nextFacingMode = cameraFacingMode === "user" ? "environment" : "user";
+  const activeTrack = activeStream.getVideoTracks()[0];
+  const activeSettings = activeTrack?.getSettings?.() || {};
+  const currentDeviceId = activeSettings.deviceId || "";
   let nextStream = null;
   switchCameraButton.disabled = true;
+
   try {
-    nextStream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: { exact: nextFacingMode },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-      },
-    });
+    let cameras = [];
+    if (navigator.mediaDevices.enumerateDevices) {
+      try {
+        cameras = (await navigator.mediaDevices.enumerateDevices()).filter(
+          (device) => device.kind === "videoinput",
+        );
+      } catch (error) {
+        console.warn(
+          "Could not enumerate cameras; falling back to facingMode.",
+          error,
+        );
+      }
+    }
+
+    const activeCamera = cameras.find(
+      (device) => device.deviceId === currentDeviceId,
+    );
+    const currentFacingMode =
+      activeSettings.facingMode ||
+      getCameraFacingModeFromLabel(activeCamera?.label || "") ||
+      cameraFacingMode;
+    const nextFacingMode = currentFacingMode === "user" ? "environment" : "user";
+    const targetLabelPattern =
+      nextFacingMode === "environment"
+        ? /back|rear|environment|facing\s*back/i
+        : /front|user|selfie|facetime|facing\s*front/i;
+    const alternateCameras = currentDeviceId
+      ? cameras.filter(
+          (device) =>
+            device.deviceId && device.deviceId !== currentDeviceId,
+        )
+      : [];
+    const targetCamera =
+      alternateCameras.find((device) =>
+        targetLabelPattern.test(device.label),
+      ) || alternateCameras[0];
+
+    if (cameraStream !== activeStream) return;
+
+    activeStream.getTracks().forEach((track) => track.stop());
+    video.srcObject = null;
+
+    if (targetCamera) {
+      try {
+        nextStream = await navigator.mediaDevices.getUserMedia(
+          getCameraConstraints(targetCamera.deviceId, nextFacingMode),
+        );
+      } catch (error) {
+        console.warn(
+          "Could not open the selected camera by device ID; trying facingMode.",
+          error,
+        );
+        nextStream = await navigator.mediaDevices.getUserMedia(
+          getCameraConstraints("", nextFacingMode),
+        );
+      }
+    } else {
+      nextStream = await navigator.mediaDevices.getUserMedia(
+        getCameraConstraints("", nextFacingMode),
+      );
+    }
+
     if (cameraStream !== activeStream) {
       nextStream.getTracks().forEach((track) => track.stop());
       return;
     }
+
+    const nextDeviceId =
+      nextStream.getVideoTracks()[0]?.getSettings?.()?.deviceId || "";
+    if (currentDeviceId && nextDeviceId === currentDeviceId) {
+      throw new Error("The browser selected the camera that was already active.");
+    }
+
     video.srcObject = nextStream;
     await video.play();
+    if (cameraStream !== activeStream) {
+      nextStream.getTracks().forEach((track) => track.stop());
+      video.srcObject = null;
+      return;
+    }
     cameraStream = nextStream;
-    cameraFacingMode = nextFacingMode;
+    cameraFacingMode = getCameraFacingMode(nextStream, nextFacingMode);
     video.classList.toggle("is-mirrored", cameraFacingMode === "user");
-    activeStream.getTracks().forEach((track) => track.stop());
     resetGesture();
   } catch (error) {
     if (nextStream) nextStream.getTracks().forEach((track) => track.stop());
-    if (cameraStream === activeStream) video.srcObject = activeStream;
-    showToast(
-      "Không thể đổi camera. Thiết bị có thể không có camera trước/sau hoặc trình duyệt chưa cấp quyền.",
-    );
+    if (cameraStream === activeStream) {
+      let restoredStream = null;
+      const currentFacingMode = activeSettings.facingMode || cameraFacingMode;
+      try {
+        if (currentDeviceId) {
+          try {
+            restoredStream = await navigator.mediaDevices.getUserMedia(
+              getCameraConstraints(currentDeviceId, currentFacingMode),
+            );
+          } catch (restoreError) {
+            console.warn(
+              "Could not restore the previous camera by device ID; trying facingMode.",
+              restoreError,
+            );
+            restoredStream = await navigator.mediaDevices.getUserMedia(
+              getCameraConstraints("", currentFacingMode),
+            );
+          }
+        } else {
+          restoredStream = await navigator.mediaDevices.getUserMedia(
+            getCameraConstraints("", currentFacingMode),
+          );
+        }
+
+        if (cameraStream !== activeStream) {
+          restoredStream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        video.srcObject = restoredStream;
+        await video.play();
+        if (cameraStream !== activeStream) {
+          restoredStream.getTracks().forEach((track) => track.stop());
+          video.srcObject = null;
+          return;
+        }
+        cameraStream = restoredStream;
+        cameraFacingMode = getCameraFacingMode(
+          restoredStream,
+          currentFacingMode,
+        );
+        video.classList.toggle("is-mirrored", cameraFacingMode === "user");
+      } catch (restoreError) {
+        if (restoredStream) {
+          restoredStream.getTracks().forEach((track) => track.stop());
+        }
+        if (cameraStream !== activeStream) return;
+        console.error("Could not switch or restore the camera.", error, restoreError);
+        stopCamera();
+        showToast(
+          "Không đổi được camera và cũng không khôi phục được camera hiện tại. Hãy bật camera lại.",
+        );
+        return;
+      }
+    }
+    showToast(getCameraSwitchErrorMessage(error));
   } finally {
     switchCameraButton.disabled = false;
   }

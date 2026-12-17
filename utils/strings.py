@@ -23,6 +23,8 @@ class ExpressionHandler:
         "Chien_thang": "Chiến thắng",
         "De_thuong": "Dễ thương",
         "Dien_thoai": "Điện thoại",
+        "Hoc_tap": "Học tập",
+        "Ki_hieu": "Kí hiệu",
 
         # Added labels from the normalized video dataset
         "Am": "Ấm",
