@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý video đóng góp — SignTalk</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">S</span><span>sign<span class="brand-accent">talk</span></span></a>
+      <nav class="side-nav">
+        <a class="nav-item" href="{{ url_for('index') }}"><span class="nav-icon">◉</span> Studio nhận diện</a>
+        <a class="nav-item" href="{{ url_for('guide') }}"><span class="nav-icon">▤</span> Tra cứu từ vựng</a>
+        <a class="nav-item" href="{{ url_for('reviews') }}"><span class="nav-icon">★</span> Đánh giá</a>
+        <a class="nav-item" href="{{ url_for('contribute') }}"><span class="nav-icon">♡</span> Ủng hộ SignTalk</a>
+        <a class="nav-item" href="{{ url_for('share_signs') }}"><span class="nav-icon">⌁</span> Chia sẻ ký hiệu</a>
+        <a class="nav-item" href="{{ url_for('admin') }}"><span class="nav-icon">⚙</span> Cấu hình hệ thống</a>
+        <a class="nav-item active" href="{{ url_for('admin_videos') }}"><span class="nav-icon">▣</span> Quản lý video đóng góp</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="profile"><div class="avatar">{{ user.display_name[:2]|upper }}</div><div class="profile-copy"><strong>{{ user.display_name }}</strong><span>@{{ user.username }}</span></div></div></div>
+    </aside>
+    <main class="main-content">
+      <header class="topbar"><div class="breadcrumb">SignTalk <span>/</span> <strong>Quản lý video đóng góp</strong></div></header>
+      <section class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> SIGNTALK / KIỂM DUYỆT</div><h1>QUẢN LÝ VIDEO <span>ĐÓNG GÓP.</span></h1><p class="heading-copy">Xác nhận nội dung ký hiệu trước khi đưa video vào kho huấn luyện.</p></div></section>
+      {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="page-messages">{% for category, message in messages %}<p class="page-message {{ category }}">{{ message }}</p>{% endfor %}</div>{% endif %}{% endwith %}
+      <section class="content-panel moderation-section">
+        <div class="panel-heading"><div><span class="section-kicker">CHỜ DUYỆT</span><h2>Video đang chờ</h2></div><span class="sample-count">{{ pending_videos|length }} video</span></div>
+        {% if pending_videos %}
+        <div class="moderation-list">
+          {% for video in pending_videos %}
+          <article class="moderation-card">
+            <video class="moderation-video" controls preload="metadata" src="{{ url_for('contribution_video', kind='temp', stored_name=video.stored_name) }}"></video>
+            <div class="moderation-copy">
+              <strong class="moderation-meaning">{{ video.meaning }}</strong>
+              <p>Người đóng góp: {{ video.display_name }} (@{{ video.username }})</p>
+              <p>Gửi lúc: {{ video.submitted_at }}</p>
+              <p>{{ "%.1f"|format(video.duration_seconds) }} giây · {{ video.width }}×{{ video.height }} · {{ (video.size_bytes / 1048576)|round(2) }} MB · {{ video.codec or 'Không xác định codec' }}</p>
+              {% if video.note %}<p>Ghi chú: {{ video.note }}</p>{% endif %}
+              <form method="post" action="{{ url_for('admin_videos') }}" class="moderation-actions">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="video_id" value="{{ video.id }}">
+                <button type="submit" name="action" value="approve" class="form-submit">Chấp nhận</button>
+                <button type="button" class="text-button reject-toggle" data-target="reject-{{ video.id }}">Từ chối</button>
+              </form>
+              <form id="reject-{{ video.id }}" method="post" action="{{ url_for('admin_videos') }}" class="reject-form" hidden>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="video_id" value="{{ video.id }}">
+                <input type="hidden" name="action" value="reject">
+                <label class="form-label" for="reason-{{ video.id }}">Lý do từ chối</label>
+                <textarea id="reason-{{ video.id }}" name="rejection_reason" minlength="3" maxlength="1000" required></textarea>
+                <button class="form-submit danger-button" type="submit">Xác nhận từ chối</button>
+              </form>
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}<div class="review-empty"><strong>Không có video đang chờ duyệt</strong></div>{% endif %}
+      </section>
+      <section class="content-panel moderation-section">
+        <div class="panel-heading"><div><span class="section-kicker">LỊCH SỬ</span><h2>Video đã duyệt hoặc từ chối</h2></div></div>
+        {% if history_videos %}
+        <div class="history-table">
+          {% for video in history_videos %}
+          <article class="history-row">
+            <div><strong>{{ video.meaning }}</strong><span class="status-{{ video.status|lower }}">{{ video.status }}</span></div>
+            <p>Đóng góp: {{ video.display_name }} · Duyệt bởi: {{ video.reviewer_name or 'Không xác định' }} · {{ video.reviewed_at or '' }}</p>
+            {% if video.status == 'REJECTED' %}<p>Lý do: {{ video.rejection_reason }}</p>{% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}<div class="review-empty"><strong>Chưa có lịch sử kiểm duyệt</strong></div>{% endif %}
+      </section>
+    </main>
+  </div>
+  <script>document.querySelectorAll('.reject-toggle').forEach(button=>button.addEventListener('click',()=>{const form=document.getElementById(button.dataset.target);form.hidden=!form.hidden;}));</script>
+</body>
+</html>

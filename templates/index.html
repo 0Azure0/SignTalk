@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f7fb">
+  <meta name="theme-color" content="#def6fa">
   <title>SignTalk — Nhận diện ngôn ngữ ký hiệu</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,10 +19,21 @@
       </a>
       <nav class="side-nav" aria-label="Điều hướng chính">
         <a class="nav-item {{ 'active' if active_page == 'studio' else '' }}" href="{{ url_for('index') }}"><span class="nav-icon">◉</span> Studio nhận diện</a>
-        <a class="nav-item {{ 'active' if active_page == 'guide' else '' }}" href="{{ url_for('guide') }}"><span class="nav-icon">▤</span> Hướng dẫn sử dụng</a>
+        <a class="nav-item {{ 'active' if active_page == 'guide' else '' }}" href="{{ url_for('guide') }}"><span class="nav-icon">▤</span> Tra cứu từ vựng</a>
         <a class="nav-item {{ 'active' if active_page == 'reviews' else '' }}" href="{{ url_for('reviews') }}"><span class="nav-icon">★</span> Đánh giá</a>
-        <a class="nav-item {{ 'active' if active_page == 'contribute' else '' }}" href="{{ url_for('contribute') }}"><span class="nav-icon">♡</span> Đóng góp</a>
+        <a class="nav-item {{ 'active' if active_page == 'contribute' else '' }}" href="{{ url_for('contribute') }}"><span class="nav-icon">♡</span> Ủng hộ SignTalk</a>
+        <a class="nav-item {{ 'active' if active_page == 'share-signs' else '' }}" href="{{ url_for('share_signs') }}"><span class="nav-icon">⌁</span> Chia sẻ ký hiệu</a>
+        {% if user.role == 'admin' %}
+        <a class="nav-item" href="{{ url_for('admin') }}"><span class="nav-icon">⚙</span> Cấu hình hệ thống</a>
+        <a class="nav-item" href="{{ url_for('admin_videos') }}"><span class="nav-icon">▣</span> Quản lý video đóng góp</a>
+        {% endif %}
       </nav>
+      <div class="sidebar-promo">
+        <span class="sidebar-promo-icon" aria-hidden="true">✋</span>
+        <strong>Luyện ký hiệu mỗi ngày</strong>
+        <p>Tham khảo các video mẫu để học cách thực hiện từng ký hiệu.</p>
+        <a href="{{ url_for('guide') }}">Xem video mẫu <span aria-hidden="true">→</span></a>
+      </div>
       <div class="sidebar-bottom">
         <div class="profile">
           <div class="avatar">{{ user.display_name[:2]|upper }}</div>
@@ -35,7 +46,12 @@
       </div>
     </aside>
 
-    <main class="main-content" id="studio" data-csrf-token="{{ csrf_token }}">
+    <main
+      class="main-content"
+      id="studio"
+      data-csrf-token="{{ csrf_token }}"
+      data-temporal-model-available="{{ 'true' if temporal_model_available else 'false' }}"
+    >
       <header class="topbar">
         <div class="breadcrumb">Không gian làm việc <span>/</span> <strong>Studio nhận diện</strong></div>
         <div class="topbar-right">
@@ -138,7 +154,17 @@
             <h2 id="sentence-title">Ghép ký hiệu thành câu</h2>
           </div>
         </div>
-        <p class="panel-copy">Mỗi cử chỉ được nhận diện sẽ thêm một mục vào đây. Khi ký xong, chọn dịch để tra câu gần nhất trong corpus Việt–VSL.</p>
+        <p class="panel-copy">
+          Mỗi cử chỉ được nhận diện ổn định sẽ thêm một mục vào đây.
+          {% if active_model == "2" and temporal_model_available %}
+            Mô hình chuỗi thời gian đang bật; kết quả sẽ được kiểm tra khi kết thúc cử chỉ.
+          {% elif active_model == "2" %}
+            Model 2 đang được chọn nhưng chưa có tệp mô hình trên máy chủ. Hãy báo quản trị viên.
+          {% else %}
+            Đang dùng Model 1 theo từng khung hình.
+          {% endif %}
+          Khi ký xong, chọn dịch để tra câu gần nhất trong corpus Việt–VSL.
+        </p>
         <ol class="sentence-sign-list" id="sentence-sign-list" aria-live="polite">
           <li class="sentence-empty">Chưa có ký hiệu nào. Bật camera và thực hiện từng ký hiệu.</li>
         </ol>
