@@ -46,6 +46,8 @@ let sequencePredictionQueue = Promise.resolve();
 let isPreviewingSequence = false;
 let livePreviewDisplayLabel = null;
 let livePreviewConfidence = null;
+let livePreviewLabelHistory = [];
+let livePreviewStableLabel = null;
 let sentenceSigns = [];
 let translationPending = false;
 let translationRequestId = 0;
@@ -187,11 +189,29 @@ function requestLiveTemporalPreview(sequence, fallbackLabel, gestureId) {
       if (!result || scanPhase !== "recording" || gestureId !== latestGestureId) return;
       livePreviewDisplayLabel = result.display_label;
       livePreviewConfidence = typeof result.confidence === "number" ? result.confidence : null;
+      if (
+        livePreviewConfidence !== null &&
+        livePreviewConfidence >= TEMPORAL_MIN_CONFIDENCE
+      ) {
+        livePreviewLabelHistory.push(result.display_label);
+        if (livePreviewLabelHistory.length > 3) livePreviewLabelHistory.shift();
+        const stablePreview = getWinningPrediction(livePreviewLabelHistory);
+        if (
+          stablePreview &&
+          livePreviewLabelHistory.length >= 3 &&
+          stablePreview[1] >= 3
+        ) {
+          livePreviewStableLabel = stablePreview[0];
+        }
+      } else {
+        livePreviewLabelHistory = [];
+        livePreviewStableLabel = null;
+      }
       const confidenceText = livePreviewConfidence !== null
         ? ` · ${Math.round(livePreviewConfidence * 100)}% tin cậy`
         : "";
       document.getElementById("result-word").innerHTML =
-        `${escapeHtml(result.display_label)}<span class="result-period">.</span>`;
+        `${escapeHtml(livePreviewStableLabel || result.display_label)}<span class="result-period">.</span>`;
       document.getElementById("result-description").textContent =
         `Đang nhận diện trực tiếp (Model 2) · ${frameCount} khung hình${confidenceText}`;
     })
@@ -243,8 +263,13 @@ function queueSequencePrediction(
     }
 
     if (generation !== sentenceGeneration) return;
-    const lowConfidence =
+    let lowConfidence =
       usedTemporalModel && confidence !== null && confidence < TEMPORAL_MIN_CONFIDENCE;
+    if (livePreviewStableLabel) {
+      finalDisplayLabel = livePreviewStableLabel;
+      audioUrl = gestureAudioUrls.get(livePreviewStableLabel) || audioUrl;
+      lowConfidence = false;
+    }
     if (lowConfidence) {
       showToast("Ký hiệu chưa đủ rõ (độ tin cậy thấp), hãy thực hiện lại.");
     } else {
@@ -422,6 +447,10 @@ function resetGesture() {
   gestureAudioUrls = new Map();
   gestureFrameCount = 0;
   spokenGestureLabel = null;
+  livePreviewLabelHistory = [];
+  livePreviewStableLabel = null;
+  livePreviewDisplayLabel = null;
+  livePreviewConfidence = null;
   document.getElementById("camera-tip").innerHTML =
     "<span>✧</span> Đưa tay vào khung hình để xem kết quả nhận diện trực tiếp.";
   document.getElementById("result-word").innerHTML =
@@ -514,7 +543,7 @@ function finishGesture(message) {
       rawWinner
     ) {
       document.getElementById("result-word").innerHTML =
-        `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
+        `${escapeHtml(livePreviewStableLabel || livePreviewDisplayLabel || winner[0])}<span class="result-period">.</span>`;
       document.getElementById("result-description").textContent =
         `Đang phân tích ${gestureSequenceFeatures.length} khung hình chuyển động…`;
       queueSequencePrediction(
@@ -581,6 +610,8 @@ function consumeFrame(result) {
       spokenGestureLabel = null;
       livePreviewDisplayLabel = null;
       livePreviewConfidence = null;
+      livePreviewLabelHistory = [];
+      livePreviewStableLabel = null;
       document.getElementById("analysis-status").innerHTML = "<i></i> Đang ghi nhận động tác";
       document.getElementById("live-pill").innerHTML = "<i></i> ĐANG GHI NHẬN";
       document.getElementById("camera-tip").innerHTML =
