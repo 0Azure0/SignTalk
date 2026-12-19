@@ -307,6 +307,10 @@ def prepare_cache(video_dir, cache_dir, frame_count, step, max_dimension, force)
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
     parser = argparse.ArgumentParser(
         description="Extract temporal features once and cache one sample per video."
     )

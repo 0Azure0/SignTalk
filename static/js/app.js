@@ -43,14 +43,21 @@ let gestureSequenceFeatures = [];
 let latestGestureId = 0;
 let sentenceGeneration = 0;
 let sequencePredictionQueue = Promise.resolve();
+let isPreviewingSequence = false;
+let livePreviewDisplayLabel = null;
+let livePreviewConfidence = null;
 let sentenceSigns = [];
 let translationPending = false;
 let translationRequestId = 0;
 
-const MIN_GESTURE_MS = 1800;
-const END_AFTER_STILL_MS = 1400;
-const END_AFTER_HAND_LOST_MS = 900;
+const MIN_GESTURE_MS = 1000;
+const END_AFTER_STILL_MS = 750;
+const END_AFTER_HAND_LOST_MS = 450;
 const MAX_GESTURE_MS = 10000;
+const FRAME_CAPTURE_DELAY_MS = 120;
+const LIVE_PREVIEW_MIN_FRAMES = 6;
+const LIVE_PREVIEW_EVERY_FRAMES = 4;
+const TEMPORAL_MIN_CONFIDENCE = 0.22;
 const MOTION_THRESHOLD = 0.018;
 const FACE_MOTION_THRESHOLD = 0.02;
 const STILL_DETECTION_MS = 1800;
@@ -155,6 +162,45 @@ async function translateSentence() {
   }
 }
 
+function requestLiveTemporalPreview(sequence, fallbackLabel, gestureId) {
+  if (!sequenceModelAvailable || isPreviewingSequence) return;
+  isPreviewingSequence = true;
+  const sequenceCopy = sequence.map((frame) => frame.slice());
+  const frameCount = sequenceCopy.length;
+  fetch("/api/predict_sequence", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": studio.dataset.csrfToken,
+    },
+    body: JSON.stringify({
+      sequence: sequenceCopy,
+      fallback_label: fallbackLabel,
+      preview: true,
+    }),
+  })
+    .then(async (response) => {
+      if (!response.ok) return null;
+      return response.json();
+    })
+    .then((result) => {
+      if (!result || scanPhase !== "recording" || gestureId !== latestGestureId) return;
+      livePreviewDisplayLabel = result.display_label;
+      livePreviewConfidence = typeof result.confidence === "number" ? result.confidence : null;
+      const confidenceText = livePreviewConfidence !== null
+        ? ` · ${Math.round(livePreviewConfidence * 100)}% tin cậy`
+        : "";
+      document.getElementById("result-word").innerHTML =
+        `${escapeHtml(result.display_label)}<span class="result-period">.</span>`;
+      document.getElementById("result-description").textContent =
+        `Đang nhận diện trực tiếp (Model 2) · ${frameCount} khung hình${confidenceText}`;
+    })
+    .catch(() => {})
+    .finally(() => {
+      isPreviewingSequence = false;
+    });
+}
+
 function queueSequencePrediction(
   sequence,
   fallbackLabel,
@@ -169,6 +215,7 @@ function queueSequencePrediction(
     let finalDisplayLabel = fallbackDisplayLabel;
     let audioUrl = null;
     let usedTemporalModel = false;
+    let confidence = null;
     try {
       const response = await fetch("/api/predict_sequence", {
         method: "POST",
@@ -188,6 +235,7 @@ function queueSequencePrediction(
       finalDisplayLabel = result.display_label;
       audioUrl = result.audio_url;
       usedTemporalModel = result.used_temporal_model;
+      confidence = typeof result.confidence === "number" ? result.confidence : null;
     } catch (error) {
       if (generation === sentenceGeneration) {
         showToast(error.message || "Không thể phân tích chuỗi chuyển động.");
@@ -195,14 +243,23 @@ function queueSequencePrediction(
     }
 
     if (generation !== sentenceGeneration) return;
-    addSentenceSign(finalDisplayLabel);
+    const lowConfidence =
+      usedTemporalModel && confidence !== null && confidence < TEMPORAL_MIN_CONFIDENCE;
+    if (lowConfidence) {
+      showToast("Ký hiệu chưa đủ rõ (độ tin cậy thấp), hãy thực hiện lại.");
+    } else {
+      addSentenceSign(finalDisplayLabel);
+    }
     if (gestureId !== latestGestureId) return;
 
+    const confidenceSuffix = confidence !== null
+      ? ` · ${Math.round(confidence * 100)}% tin cậy`
+      : ` · ${agreement}% đồng thuận`;
     document.getElementById("result-word").innerHTML =
       `${escapeHtml(finalDisplayLabel)}<span class="result-period">.</span>`;
     document.getElementById("result-description").textContent =
-      `${usedTemporalModel ? "Đã phân tích chuỗi chuyển động" : "Dùng kết quả khung hình dự phòng"} · ${frameCount} khung hình · ${agreement}% đồng thuận`;
-    if (finalDisplayLabel !== spokenGestureLabel) {
+      `${usedTemporalModel ? "Đã phân tích chuỗi (Model 2)" : "Dùng kết quả khung hình dự phòng"} · ${frameCount} khung hình${confidenceSuffix}`;
+    if (!lowConfidence && finalDisplayLabel !== spokenGestureLabel) {
       speakResult(finalDisplayLabel, audioUrl);
       spokenGestureLabel = finalDisplayLabel;
     }
@@ -267,6 +324,7 @@ function speakResult(word, audioUrl) {
 
   const speechText = word
     .normalize("NFC")
+    .replace(/_/g, " ")
     .replace(/\p{Extended_Pictographic}/gu, "")
     .replace(/[\uFE0E\uFE0F\u200D]/g, "")
     .replace(/\s+/g, " ")
@@ -282,7 +340,7 @@ function speakResult(word, audioUrl) {
   );
   if (!vietnameseVoice) {
     if (!missingVietnameseVoiceNotified) {
-      showToast("Chưa tìm thấy giọng tiếng Việt. Hãy cài giọng tiếng Việt cho Windows rồi khởi động lại Cốc Cốc.");
+      showToast("Chưa tìm thấy giọng đọc tiếng Việt trên trình duyệt. Hãy cài gói giọng tiếng Việt trong hệ điều hành hoặc dùng file âm thanh có sẵn.");
       missingVietnameseVoiceNotified = true;
     }
     return;
@@ -521,6 +579,8 @@ function consumeFrame(result) {
       gestureAudioUrls = new Map();
       gestureFrameCount = 0;
       spokenGestureLabel = null;
+      livePreviewDisplayLabel = null;
+      livePreviewConfidence = null;
       document.getElementById("analysis-status").innerHTML = "<i></i> Đang ghi nhận động tác";
       document.getElementById("live-pill").innerHTML = "<i></i> ĐANG GHI NHẬN";
       document.getElementById("camera-tip").innerHTML =
@@ -541,11 +601,24 @@ function consumeFrame(result) {
     }
     gestureFrameCount += 1;
     const winner = getWinningPrediction(gesturePredictions);
-    if (winner) {
-      document.getElementById("result-word").innerHTML =
-        `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
-      document.getElementById("result-description").textContent =
-        `Đang nhận diện trực tiếp · ${gestureFrameCount} khung hình`;
+    if (
+      sequenceModelAvailable &&
+      gestureSequenceFeatures.length >= LIVE_PREVIEW_MIN_FRAMES &&
+      (gestureSequenceFeatures.length - LIVE_PREVIEW_MIN_FRAMES) % LIVE_PREVIEW_EVERY_FRAMES === 0
+    ) {
+      requestLiveTemporalPreview(
+        gestureSequenceFeatures,
+        winner ? result.label : null,
+        latestGestureId,
+      );
+    }
+    if (!sequenceModelAvailable || !livePreviewDisplayLabel) {
+      if (winner) {
+        document.getElementById("result-word").innerHTML =
+          `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
+        document.getElementById("result-description").textContent =
+          `Đang nhận diện trực tiếp · ${gestureFrameCount} khung hình`;
+      }
     }
     const stableSpeechLabel = getStableSpeechLabel(gesturePredictions);
     if (
@@ -583,18 +656,28 @@ async function analyzeFrame() {
     video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
   ) return;
   isSendingFrame = true;
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  const MAX_CAPTURE_WIDTH = 640;
+  const MAX_CAPTURE_HEIGHT = 480;
+  const scale = Math.min(
+    1,
+    MAX_CAPTURE_WIDTH / video.videoWidth,
+    MAX_CAPTURE_HEIGHT / video.videoHeight,
+  );
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
   const context = canvas.getContext("2d", { alpha: false });
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
   try {
-    const frame = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    const frame = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.65));
     if (!frame) throw new Error("Không thể tạo ảnh từ camera.");
     const response = await fetch("/api/predict", {
       method: "POST",
-      headers: { "Content-Type": "image/jpeg" },
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-CSRF-Token": studio.dataset.csrfToken,
+      },
       body: frame,
     });
     const result = await response.json();
@@ -606,6 +689,9 @@ async function analyzeFrame() {
     stopCamera();
   } finally {
     isSendingFrame = false;
+    if (cameraStream) {
+      analysisTimer = window.setTimeout(analyzeFrame, FRAME_CAPTURE_DELAY_MS);
+    }
   }
 }
 
@@ -683,7 +769,6 @@ async function startCamera() {
     livePill.classList.add("is-live");
     livePill.innerHTML = "<i></i> ĐANG HOẠT ĐỘNG";
     resetGesture();
-    analysisTimer = window.setInterval(analyzeFrame, 300);
     analyzeFrame();
   } catch (error) {
     if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
@@ -858,7 +943,7 @@ async function switchCamera() {
 }
 
 function stopCamera() {
-  if (analysisTimer) window.clearInterval(analysisTimer);
+  if (analysisTimer) window.clearTimeout(analysisTimer);
   analysisTimer = null;
   stopSpeechPlayback();
   if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());

@@ -7,6 +7,10 @@ set "MODEL=%ROOT%models\vsl_temporal_model.pkl"
 set "TRAINER=%ROOT%training\Model_2_Temporal\train_temporal_model.py"
 set "VIDEOS=%ROOT%Videos_Train"
 set "CACHE=%ROOT%processed\temporal_video_cache"
+set "VALIDATION_VIDEOS=%ROOT%Videos_Validation"
+set "VALIDATION_CACHE=%CACHE%\validation"
+set "TEST_VIDEOS=%ROOT%Videos_Test"
+set "TEST_CACHE=%CACHE%\test"
 
 cd /d "%ROOT%" || goto failed
 
@@ -30,6 +34,22 @@ if not exist "%CACHE%\manifest.json" (
     echo [LOI] Chua co cache du lieu model 2.
     echo Hay chay training\Model_2_Temporal\Prepare_Temporal_Data.bat truoc.
     goto failed
+)
+
+if exist "%VALIDATION_VIDEOS%\" (
+    if not exist "%VALIDATION_CACHE%\manifest.json" (
+        echo [LOI] Chua co cache Videos_Validation.
+        echo Hay chay training\Model_2_Temporal\Prepare_Temporal_Data.bat truoc.
+        goto failed
+    )
+)
+
+if exist "%TEST_VIDEOS%\" (
+    if not exist "%TEST_CACHE%\manifest.json" (
+        echo [LOI] Chua co cache Videos_Test.
+        echo Hay chay training\Model_2_Temporal\Prepare_Temporal_Data.bat truoc.
+        goto failed
+    )
 )
 
 if exist "%MODEL%" goto confirm_overwrite
@@ -57,11 +77,11 @@ echo Da sao luu model cu vao models\backups\vsl_temporal_model_%STAMP%.pkl
 
 :train
 echo.
-echo Model 2 se train tu cache processed\temporal_video_cache\.
-echo Trainer se kiem tra cache co khop voi Videos_Train\ hay khong.
+echo Model 2 se train tu Videos_Train va bo sung Videos_Validation vao model cuoi.
+echo Videos_Test chi dung de danh gia, khong tham gia huan luyen.
 echo Lenh nay khong doc lai video.
 echo.
-"%PYTHON%" "%TRAINER%" --overwrite
+"%PYTHON%" "%TRAINER%" --cache-dir "%CACHE%" --video-dir "%VIDEOS%" --validation-cache-dir "%VALIDATION_CACHE%" --validation-video-dir "%VALIDATION_VIDEOS%" --test-cache-dir "%TEST_CACHE%" --test-video-dir "%TEST_VIDEOS%" --overwrite
 if errorlevel 1 goto failed
 
 echo.

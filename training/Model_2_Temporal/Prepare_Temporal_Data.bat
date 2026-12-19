@@ -6,6 +6,10 @@ set "PYTHON=%ROOT%.venv\Scripts\python.exe"
 set "PREPARER=%ROOT%training\Model_2_Temporal\prepare_temporal_data.py"
 set "VIDEOS=%ROOT%Videos_Train"
 set "CACHE=%ROOT%processed\temporal_video_cache"
+set "VALIDATION_VIDEOS=%ROOT%Videos_Validation"
+set "VALIDATION_CACHE=%CACHE%\validation"
+set "TEST_VIDEOS=%ROOT%Videos_Test"
+set "TEST_CACHE=%CACHE%\test"
 
 cd /d "%ROOT%" || goto failed
 
@@ -31,8 +35,22 @@ echo.
 "%PYTHON%" "%PREPARER%" --video-dir "%VIDEOS%" --cache-dir "%CACHE%"
 if errorlevel 1 goto failed
 
+if exist "%VALIDATION_VIDEOS%\" (
+    echo.
+    echo Dang chuan bi cache cho Videos_Validation...
+    "%PYTHON%" "%PREPARER%" --video-dir "%VALIDATION_VIDEOS%" --cache-dir "%VALIDATION_CACHE%"
+    if errorlevel 1 goto failed
+)
+
+if exist "%TEST_VIDEOS%\" (
+    echo.
+    echo Dang chuan bi cache cho Videos_Test...
+    "%PYTHON%" "%PREPARER%" --video-dir "%TEST_VIDEOS%" --cache-dir "%TEST_CACHE%"
+    if errorlevel 1 goto failed
+)
+
 echo.
-echo Da chuan bi du lieu model 2.
+echo Da chuan bi cache train, validation va test neu cac thu muc ton tai.
 echo Chay Train_Temporal_Model.bat de huan luyen model.
 pause
 exit /b 0

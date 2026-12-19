@@ -1,151 +1,131 @@
-<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chia sẻ ký hiệu — SignTalk</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-</head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">S</span><span>sign<span class="brand-accent">talk</span></span></a>
-      <nav class="side-nav">
-        <a class="nav-item" href="{{ url_for('index') }}"><span class="nav-icon">◉</span> Studio nhận diện</a>
-        <a class="nav-item" href="{{ url_for('guide') }}"><span class="nav-icon">▤</span> Tra cứu từ vựng</a>
-        <a class="nav-item" href="{{ url_for('reviews') }}"><span class="nav-icon">★</span> Đánh giá</a>
-        <a class="nav-item" href="{{ url_for('contribute') }}"><span class="nav-icon">♡</span> Ủng hộ SignTalk</a>
-        <a class="nav-item active" href="{{ url_for('share_signs') }}"><span class="nav-icon">⌁</span> Chia sẻ ký hiệu</a>
-        {% if user.role == 'admin' %}
-        <a class="nav-item" href="{{ url_for('admin') }}"><span class="nav-icon">⚙</span> Cấu hình hệ thống</a>
-        <a class="nav-item" href="{{ url_for('admin_videos') }}"><span class="nav-icon">▣</span> Quản lý video đóng góp</a>
-        {% endif %}
-      </nav>
-      <div class="sidebar-bottom">
-        <div class="profile">
-          <div class="avatar">{{ user.display_name[:2]|upper }}</div>
-          <div class="profile-copy"><strong>{{ user.display_name }}</strong><span>@{{ user.username }}</span></div>
-          <form action="{{ url_for('logout') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="logout-button">↗</button></form>
-        </div>
-      </div>
-    </aside>
-    <main class="main-content">
-      <header class="topbar"><div class="breadcrumb">Không gian làm việc <span>/</span> <strong>Chia sẻ ký hiệu</strong></div></header>
-      <section class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> SIGNTALK / CỘNG ĐỒNG</div><h1>Chia sẻ <span>ký hiệu.</span></h1><p class="heading-copy">Gửi video để cộng đồng giúp bổ sung dữ liệu huấn luyện trong tương lai.</p></div></section>
-      {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="page-messages">{% for category, message in messages %}<p class="page-message {{ category }}">{{ message }}</p>{% endfor %}</div>{% endif %}{% endwith %}
-      <section class="share-layout">
-        <form id="share-form" class="content-panel share-form" method="post" enctype="multipart/form-data" action="{{ url_for('share_signs') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <span class="section-kicker">VIDEO ĐÓNG GÓP</span>
-          <h2>Chọn phương thức</h2>
-          <div class="share-tabs" role="tablist">
-            <button type="button" class="share-tab active" data-tab="record">Quay trực tiếp</button>
-            <button type="button" class="share-tab" data-tab="upload">Tải video có sẵn</button>
-          </div>
-          <div id="record-panel" class="share-panel">
-            <div class="record-stage">
-              <video id="record-preview" class="share-video" autoplay muted playsinline></video>
-              <div id="countdown-overlay" class="countdown-overlay" aria-live="assertive" hidden></div>
-              <div id="record-timer" class="record-timer" hidden><span></span><strong>00:00</strong></div>
-            </div>
-            <video id="record-result" class="share-video" controls hidden></video>
-            <div class="share-actions">
-              <button type="button" id="camera-button" class="text-button">Bật camera</button>
-              <button type="button" id="start-record" class="form-submit" disabled>Bắt đầu quay</button>
-              <button type="button" id="stop-record" class="form-submit danger-button" disabled>Kết thúc quay</button>
-              <button type="button" id="retry-record" class="text-button" hidden>Quay lại</button>
-            </div>
-            <p id="camera-status" class="form-hint">Cần cấp quyền truy cập camera.</p>
-          </div>
-          <div id="upload-panel" class="share-panel" hidden>
-            <input id="video-file" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">
-            <video id="upload-preview" class="share-video" controls hidden></video>
-          </div>
-          <label class="form-label" for="meaning">Nghĩa của từ hoặc cụm từ</label>
-          <input id="meaning" name="meaning" type="text" maxlength="120" required>
-          <label class="form-label" for="note">Ghi chú (không bắt buộc)</label>
-          <textarea id="note" name="note" rows="4" maxlength="1000"></textarea>
-          <div class="share-preview-summary"><strong>Xem lại trước khi gửi</strong><span>Video tối đa 50 MB và 60 giây, tối thiểu 320 x 240.</span></div>
-          <button id="submit-share" class="form-submit" type="submit">Gửi video chờ duyệt</button>
-          <p id="submit-status" class="form-hint" aria-live="polite"></p>
-        </form>
-        <aside class="content-panel share-history">
-          <span class="section-kicker">VIDEO CỦA BẠN</span><h2>Lịch sử đóng góp</h2>
-          {% if own_videos %}
-            {% for video in own_videos %}
-            <article class="share-history-item">
-              <div><strong>{{ video.meaning }}</strong><span>{{ video.status }}</span></div>
-              <p>{{ video.submitted_at }} · {{ "%.1f"|format(video.duration_seconds) }} giây · {{ video.width }}x{{ video.height }}</p>
-              {% if video.status == 'REJECTED' %}<p class="rejected-reason">Lý do: {{ video.rejection_reason }}</p>{% endif %}
-            </article>
-            {% endfor %}
-          {% else %}<div class="review-empty"><strong>Chưa có video đóng góp</strong></div>{% endif %}
-        </aside>
-      </section>
-    </main>
+{% extends "base.html" %}
+
+{% block title %}Chia sẻ ký hiệu — SignTalk{% endblock %}
+
+{% block breadcrumb_title %}Chia sẻ ký hiệu{% endblock %}
+{% block topbar_status %}Đóng góp cộng đồng{% endblock %}
+
+{% block page_heading %}
+<section class="page-heading">
+  <div>
+    <div class="eyebrow"><span class="eyebrow-line"></span> SIGNTALK / CỘNG ĐỒNG</div>
+    <h1>Chia sẻ <span>ký hiệu.</span></h1>
+    <p class="heading-copy">Gửi video để cộng đồng giúp bổ sung dữ liệu huấn luyện trong tương lai.</p>
   </div>
-  <script>
-    const tabs=[...document.querySelectorAll('.share-tab')], recordPanel=document.getElementById('record-panel'), uploadPanel=document.getElementById('upload-panel');
-    tabs.forEach(tab=>tab.addEventListener('click',()=>{tabs.forEach(t=>t.classList.remove('active'));tab.classList.add('active');recordPanel.hidden=tab.dataset.tab!=='record';uploadPanel.hidden=tab.dataset.tab!=='upload';}));
-    let stream, recorder, chunks=[], recordedBlob=null, timerInterval=null, countdownTimeout=null;
-    const preview=document.getElementById('record-preview'), result=document.getElementById('record-result'), start=document.getElementById('start-record'), stop=document.getElementById('stop-record'), retry=document.getElementById('retry-record'), status=document.getElementById('camera-status'), countdown=document.getElementById('countdown-overlay'), timer=document.getElementById('record-timer'), timerText=timer.querySelector('strong');
-    document.getElementById('camera-button').addEventListener('click',async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});preview.srcObject=stream;start.disabled=false;status.textContent='Camera đã sẵn sàng.';}catch(error){status.textContent='Không thể truy cập camera: '+error.message;}});
+</section>
+{% endblock %}
 
-    function formatElapsed(seconds){
-      const minutes=Math.floor(seconds/60).toString().padStart(2,'0');
-      const remainder=(seconds%60).toString().padStart(2,'0');
-      return `${minutes}:${remainder}`;
+{% block content %}
+<section class="share-layout">
+  <form id="share-form" class="content-panel share-form" method="post" enctype="multipart/form-data" action="{{ url_for('share_signs') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <span class="section-kicker">VIDEO ĐÓNG GÓP</span>
+    <h2>Chọn phương thức</h2>
+    <div class="share-tabs" role="tablist">
+      <button type="button" class="share-tab active" data-tab="record">Quay trực tiếp</button>
+      <button type="button" class="share-tab" data-tab="upload">Tải video có sẵn</button>
+    </div>
+    <div id="record-panel" class="share-panel">
+      <div class="record-stage">
+        <video id="record-preview" class="share-video" autoplay muted playsinline></video>
+        <div id="countdown-overlay" class="countdown-overlay" aria-live="assertive" hidden></div>
+        <div id="record-timer" class="record-timer" hidden><span></span><strong>00:00</strong></div>
+      </div>
+      <video id="record-result" class="share-video" controls hidden></video>
+      <div class="share-actions">
+        <button type="button" id="camera-button" class="text-button">Bật camera</button>
+        <button type="button" id="start-record" class="form-submit" disabled>Bắt đầu quay</button>
+        <button type="button" id="stop-record" class="form-submit danger-button" disabled>Kết thúc quay</button>
+        <button type="button" id="retry-record" class="text-button" hidden>Quay lại</button>
+      </div>
+      <p id="camera-status" class="form-hint">Cần cấp quyền truy cập camera.</p>
+    </div>
+    <div id="upload-panel" class="share-panel" hidden>
+      <input id="video-file" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">
+      <video id="upload-preview" class="share-video" controls hidden></video>
+    </div>
+    <label class="form-label" for="meaning">Nghĩa của từ hoặc cụm từ</label>
+    <input id="meaning" name="meaning" type="text" maxlength="120" required>
+    <label class="form-label" for="note">Ghi chú (không bắt buộc)</label>
+    <textarea id="note" name="note" rows="4" maxlength="1000"></textarea>
+    <div class="share-preview-summary"><strong>Xem lại trước khi gửi</strong><span>Video tối đa 50 MB và 60 giây, tối thiểu 320 x 240.</span></div>
+    <button id="submit-share" class="form-submit" type="submit">Gửi video chờ duyệt</button>
+    <p id="submit-status" class="form-hint" aria-live="polite"></p>
+  </form>
+  <aside class="content-panel share-history">
+    <span class="section-kicker">VIDEO CỦA BẠN</span><h2>Lịch sử đóng góp</h2>
+    {% if own_videos %}
+      {% for video in own_videos %}
+      <article class="share-history-item">
+        <div><strong>{{ video.meaning }}</strong><span>{{ video.status }}</span></div>
+        <p>{{ video.submitted_at }} · {{ "%.1f"|format(video.duration_seconds) }} giây · {{ video.width }}x{{ video.height }}</p>
+        {% if video.status == 'REJECTED' %}<p class="rejected-reason">Lý do: {{ video.rejection_reason }}</p>{% endif %}
+      </article>
+      {% endfor %}
+    {% else %}<div class="review-empty"><strong>Chưa có video đóng góp</strong></div>{% endif %}
+  </aside>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const tabs=[...document.querySelectorAll('.share-tab')], recordPanel=document.getElementById('record-panel'), uploadPanel=document.getElementById('upload-panel');
+  tabs.forEach(tab=>tab.addEventListener('click',()=>{tabs.forEach(t=>t.classList.remove('active'));tab.classList.add('active');recordPanel.hidden=tab.dataset.tab!=='record';uploadPanel.hidden=tab.dataset.tab!=='upload';}));
+  let stream, recorder, chunks=[], recordedBlob=null, timerInterval=null, countdownTimeout=null;
+  const preview=document.getElementById('record-preview'), result=document.getElementById('record-result'), start=document.getElementById('start-record'), stop=document.getElementById('stop-record'), retry=document.getElementById('retry-record'), status=document.getElementById('camera-status'), countdown=document.getElementById('countdown-overlay'), timer=document.getElementById('record-timer'), timerText=timer.querySelector('strong');
+  document.getElementById('camera-button').addEventListener('click',async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});preview.srcObject=stream;start.disabled=false;status.textContent='Camera đã sẵn sàng.';}catch(error){status.textContent='Không thể truy cập camera: '+error.message;}});
+
+  function formatElapsed(seconds){
+    const minutes=Math.floor(seconds/60).toString().padStart(2,'0');
+    const remainder=(seconds%60).toString().padStart(2,'0');
+    return `${minutes}:${remainder}`;
+  }
+
+  function beginRecording(){
+    countdown.hidden=true;
+    chunks=[];
+    const type=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';
+    recorder=new MediaRecorder(stream,{mimeType:type});
+    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    recorder.onstop=()=>{
+      clearInterval(timerInterval);
+      timer.hidden=true;
+      recordedBlob=new Blob(chunks,{type:'video/webm'});
+      result.src=URL.createObjectURL(recordedBlob);
+      result.hidden=false;
+      preview.hidden=true;
+      retry.hidden=false;
+      status.textContent='Đã quay xong. Hãy xem lại trước khi gửi.';
+    };
+    recorder.start();
+    start.disabled=true;
+    stop.disabled=false;
+    status.textContent='Đang quay...';
+    timer.hidden=false;
+    timerText.textContent='00:00';
+    const startedAt=Date.now();
+    timerInterval=setInterval(()=>{
+      const elapsed=Math.floor((Date.now()-startedAt)/1000);
+      timerText.textContent=formatElapsed(elapsed);
+      if(elapsed>=60 && recorder && recorder.state!=='inactive') recorder.stop();
+    },250);
+  }
+
+  start.addEventListener('click',async()=>{
+    if(!stream || !stream.active) return;
+    start.disabled=true;
+    countdown.hidden=false;
+    for(let number=3;number>=1;number--){
+      countdown.textContent=number;
+      await new Promise(resolve=>{countdownTimeout=setTimeout(resolve,850)});
     }
-
-    function beginRecording(){
-      countdown.hidden=true;
-      chunks=[];
-      const type=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';
-      recorder=new MediaRecorder(stream,{mimeType:type});
-      recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-      recorder.onstop=()=>{
-        clearInterval(timerInterval);
-        timer.hidden=true;
-        recordedBlob=new Blob(chunks,{type:'video/webm'});
-        result.src=URL.createObjectURL(recordedBlob);
-        result.hidden=false;
-        preview.hidden=true;
-        retry.hidden=false;
-        status.textContent='Đã quay xong. Hãy xem lại trước khi gửi.';
-      };
-      recorder.start();
-      start.disabled=true;
-      stop.disabled=false;
-      status.textContent='Đang quay...';
-      timer.hidden=false;
-      timerText.textContent='00:00';
-      const startedAt=Date.now();
-      timerInterval=setInterval(()=>{
-        const elapsed=Math.floor((Date.now()-startedAt)/1000);
-        timerText.textContent=formatElapsed(elapsed);
-        if(elapsed>=60 && recorder && recorder.state!=='inactive') recorder.stop();
-      },250);
-    }
-
-    start.addEventListener('click',async()=>{
-      if(!stream || !stream.active) return;
-      start.disabled=true;
-      countdown.hidden=false;
-      for(let number=3;number>=1;number--){
-        countdown.textContent=number;
-        await new Promise(resolve=>{countdownTimeout=setTimeout(resolve,850)});
-      }
-      countdown.textContent='QUAY';
-      await new Promise(resolve=>{countdownTimeout=setTimeout(resolve,500)});
-      beginRecording();
-    });
-    stop.addEventListener('click',()=>{if(recorder&&recorder.state!=='inactive')recorder.stop();stop.disabled=true;});
-    retry.addEventListener('click',()=>{clearInterval(timerInterval);recordedBlob=null;timer.hidden=true;timerText.textContent='00:00';result.hidden=true;preview.hidden=false;retry.hidden=true;start.disabled=false;status.textContent='Sẵn sàng quay lại.';});
-    document.getElementById('video-file').addEventListener('change',e=>{const file=e.target.files[0],preview=document.getElementById('upload-preview');if(file){preview.src=URL.createObjectURL(file);preview.hidden=false;}});
-    document.getElementById('share-form').addEventListener('submit',async e=>{if(recordedBlob){e.preventDefault();const submit=document.getElementById('submit-share'),text=document.getElementById('submit-status');submit.disabled=true;text.textContent='Đang tải video...';const form=new FormData(e.currentTarget);form.set('video',recordedBlob,'shared-sign.webm');const response=await fetch(e.currentTarget.action,{method:'POST',body:form,headers:{'X-CSRF-Token':form.get('csrf_token')}});if(response.redirected)window.location=response.url;else window.location.reload();}});
-  </script>
-</body>
-</html>
+    countdown.textContent='QUAY';
+    await new Promise(resolve=>{countdownTimeout=setTimeout(resolve,500)});
+    beginRecording();
+  });
+  stop.addEventListener('click',()=>{if(recorder&&recorder.state!=='inactive')recorder.stop();stop.disabled=true;});
+  retry.addEventListener('click',()=>{clearInterval(timerInterval);recordedBlob=null;timer.hidden=true;timerText.textContent='00:00';result.hidden=true;preview.hidden=false;retry.hidden=true;start.disabled=false;status.textContent='Sẵn sàng quay lại.';});
+  document.getElementById('video-file').addEventListener('change',e=>{const file=e.target.files[0],preview=document.getElementById('upload-preview');if(file){preview.src=URL.createObjectURL(file);preview.hidden=false;}});
+  document.getElementById('share-form').addEventListener('submit',async e=>{if(recordedBlob){e.preventDefault();const submit=document.getElementById('submit-share'),text=document.getElementById('submit-status');submit.disabled=true;text.textContent='Đang tải video...';const form=new FormData(e.currentTarget);form.set('video',recordedBlob,'shared-sign.webm');const response=await fetch(e.currentTarget.action,{method:'POST',body:form,headers:{'X-CSRF-Token':form.get('csrf_token')}});if(response.redirected)window.location=response.url;else window.location.reload();}});
+</script>
+{% endblock %}

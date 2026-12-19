@@ -1,42 +1,106 @@
-Video-level cross-validation metrics
-Videos: 471
-Classes: 29
-Folds: 3
-Accuracy: 0.660297
-Macro F1: 0.676655
+Video-level cross-validation metrics (Videos_Train only)
+Training videos: 485
+Training classes: 29
+Final model classes: 30
+Validation videos added to final fit: 30
+Held-out test videos: 4
+Folds: 5
+Accuracy: 0.835052
+Macro F1: 0.849423
 
               precision    recall  f1-score   support
 
        Am_ap       0.82      1.00      0.90         9
-    An_tuong       0.83      0.62      0.71         8
-      Bac_si       1.00      1.00      1.00         3
-    Cham_soc       0.86      0.67      0.75        18
- Chien_thang       0.80      0.80      0.80        10
-   Chung_toi       1.00      0.30      0.46        10
-    Dao_dien       0.73      0.57      0.64        14
-   De_thuong       0.88      0.64      0.74        11
-     Dia_chi       0.88      0.47      0.61        15
-  Dien_thoai       0.92      1.00      0.96        12
-     Ghen_ti       0.83      0.67      0.74        30
-     Hoc_tap       0.74      0.81      0.77        21
-    Kha_nang       0.60      0.84      0.70        25
-   Khoe_manh       0.80      0.67      0.73        18
-     Ki_hieu       1.00      0.29      0.44        14
-    Kich_ban       1.00      0.72      0.84        18
-    Kip_thoi       0.93      0.72      0.81        18
-     Moi_mat       0.73      0.76      0.75        29
-     Moi_tay       0.77      0.56      0.65        18
-   Nhap_khau       0.50      0.29      0.36        21
-      So_Hai       0.96      0.96      0.96        24
-    So_Khong       0.94      0.94      0.94        16
-      So_mui       0.50      0.56      0.53        18
-     Tham_an       0.28      0.45      0.34        22
- Toi_yeu_ban       1.00      0.42      0.59        12
+    An_tuong       0.67      0.75      0.71         8
+      Bac_si       1.00      1.00      1.00         8
+    Cham_soc       0.94      0.94      0.94        18
+ Chien_thang       1.00      0.80      0.89        10
+   Chung_toi       0.82      0.90      0.86        10
+    Dao_dien       0.87      0.93      0.90        14
+   De_thuong       1.00      1.00      1.00        11
+     Dia_chi       0.83      0.67      0.74        15
+  Dien_thoai       1.00      1.00      1.00        12
+     Ghen_ti       0.96      0.77      0.85        30
+     Hoc_tap       0.87      0.95      0.91        21
+    Kha_nang       0.72      0.84      0.78        25
+   Khoe_manh       0.84      0.89      0.86        18
+     Ki_hieu       1.00      0.93      0.96        14
+    Kich_ban       0.81      0.94      0.87        18
+    Kip_thoi       0.89      0.89      0.89        18
+     Moi_mat       0.92      0.79      0.85        29
+     Moi_tay       0.83      0.83      0.83        18
+   Nhap_khau       0.75      0.57      0.65        21
+      So_Hai       1.00      1.00      1.00        24
+    So_Khong       0.94      1.00      0.97        16
+      So_mui       0.68      0.83      0.75        23
+     Tham_an       0.42      0.50      0.46        22
+ Toi_yeu_ban       1.00      0.92      0.96        12
      Tra_sua       1.00      1.00      1.00         9
-   Trao_tang       0.00      0.00      0.00         6
-  Vien_thuoc       0.60      0.50      0.55        18
-     Xin_loi       0.24      0.75      0.36        24
+   Trao_tang       1.00      0.50      0.67        10
+  Vien_thuoc       0.72      0.72      0.72        18
+     Xin_loi       0.69      0.75      0.72        24
 
-    accuracy                           0.66       471
-   macro avg       0.76      0.65      0.68       471
-weighted avg       0.74      0.66      0.67       471
+    accuracy                           0.84       485
+   macro avg       0.86      0.85      0.85       485
+weighted avg       0.85      0.84      0.84       485
+
+
+Validation metrics (model fit on Videos_Train only)
+Videos: 30
+Accuracy: 0.766667
+Macro F1: 0.700000
+
+              precision    recall  f1-score   support
+
+       Am_ap       1.00      1.00      1.00         1
+    An_tuong       0.00      0.00      0.00         1
+      Bac_si       1.00      1.00      1.00         1
+    Cham_soc       1.00      1.00      1.00         1
+ Chien_thang       1.00      1.00      1.00         1
+   Chung_toi       1.00      1.00      1.00         1
+    Dao_dien       0.00      0.00      0.00         1
+   De_thuong       1.00      1.00      1.00         1
+     Dia_chi       0.50      1.00      0.67         1
+  Dien_thoai       1.00      1.00      1.00         1
+     Ghen_ti       0.50      1.00      0.67         1
+     Hoc_tap       1.00      1.00      1.00         1
+    Kha_nang       0.00      0.00      0.00         1
+   Khoe_manh       1.00      1.00      1.00         1
+     Ki_hieu       1.00      1.00      1.00         1
+    Kich_ban       1.00      1.00      1.00         1
+    Kip_thoi       0.00      0.00      0.00         1
+     Moi_mat       0.50      1.00      0.67         1
+     Moi_tay       1.00      1.00      1.00         1
+   Nhap_khau       1.00      1.00      1.00         1
+      So_Hai       1.00      1.00      1.00         1
+    So_Khong       0.50      1.00      0.67         1
+      So_mui       1.00      1.00      1.00         1
+     Tham_an       0.00      0.00      0.00         1
+ Toi_yeu_ban       0.00      0.00      0.00         1
+     Tra_sua       1.00      1.00      1.00         1
+   Trao_tang       1.00      1.00      1.00         1
+  Vien_thuoc       0.50      1.00      0.67         1
+     Xin_loi       0.50      1.00      0.67         1
+    xin_chào       0.00      0.00      0.00         1
+
+    accuracy                           0.77        30
+   macro avg       0.67      0.77      0.70        30
+weighted avg       0.67      0.77      0.70        30
+
+
+Held-out test metrics (Videos_Test was not used for fitting)
+Videos: 4
+Accuracy: 0.750000
+Macro F1: 0.600000
+
+              precision    recall  f1-score   support
+
+       Am_ap       1.00      1.00      1.00         1
+    An_tuong       1.00      1.00      1.00         1
+    Cham_soc       0.00      0.00      0.00         1
+ Chien_thang       1.00      1.00      1.00         1
+      So_Hai       0.00      0.00      0.00         0
+
+    accuracy                           0.75         4
+   macro avg       0.60      0.60      0.60         4
+weighted avg       0.75      0.75      0.75         4

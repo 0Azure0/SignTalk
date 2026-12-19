@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 data/users.sqlite3
+data/.secret_key
+.env
 .idea/
 processed/
 scripts/__pycache__/
@@ -12,6 +14,7 @@ videos/
 /Videos_Test/
 *.zip
 *.bat
+!CapNhatGitHub.bat
 !bat/
 !bat/**/*.bat
 !training/

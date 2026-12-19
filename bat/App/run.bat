@@ -19,9 +19,16 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Dang khoi dong SignTalk. Model va VietQR duoc quan ly trong trang admin.
+echo Dang khoi dong SignTalk (Waitress WSGI). Model va VietQR duoc quan ly trong trang admin.
 echo Mo http://127.0.0.1:5000 sau khi may chu san sang.
 echo.
+".venv\Scripts\python.exe" -c "import waitress, flask_limiter" >nul 2>nul
+if errorlevel 1 (
+    echo [LOI] Thieu thu vien waitress hoac Flask-Limiter trong .venv.
+    echo Hay chay: .venv\Scripts\pip install -r requirements.txt
+    pause
+    exit /b 1
+)
 ".venv\Scripts\python.exe" main.py
 
 echo.

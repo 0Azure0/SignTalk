@@ -15,6 +15,10 @@ SignTalk nhận diện một số ký hiệu bằng MediaPipe và mô hình phâ
 
 4. Mở `http://127.0.0.1:5000` bằng Chrome hoặc Edge, sau đó chọn **Bật camera** và cấp quyền truy cập.
 
+## Cập nhật mã nguồn lên GitHub (Windows)
+
+Chạy `CapNhatGitHub.bat` ở thư mục gốc để tự động thêm các thay đổi, tạo commit và push lên nhánh hiện tại. Script bỏ qua file video, file ảnh và tài liệu tham khảo có tên chứa `ThamKhao`; cần cài Git và cấu hình quyền push tới remote trước.
+
 ### Truy cập bằng tên miền cố định
 
 `bat/App/Start_SignTalk_Tunnel.bat` dùng Cloudflare Tunnel đã tạo sẵn để đưa ứng dụng lên `https://signtalk.com.vn`. Tên miền `signtalk.com.vn` cần được thêm vào Cloudflare và nameserver tại nhà đăng ký tên miền cần trỏ về Cloudflare. Cần hoàn tất cấu hình một lần trước khi chạy file BAT:
@@ -207,11 +211,15 @@ python training/Model_2_Temporal/train_sequence.py
 `training/Model_2_Temporal/train_temporal_model.py` dùng cùng bộ đặc trưng 86 chiều mà camera đang gửi, giữ vị trí cổ tay tương đối và chuyển động giữa các frame, rồi nội suy mỗi video thành chuỗi 12 frame. Mỗi video trong `Videos_Train/<tên_lớp>/` là một mẫu độc lập; trainer đánh giá bằng cross-validation theo video trước khi lưu `models/vsl_temporal_model.pkl` và báo cáo tại `models/vsl_temporal_model_report.txt`.
 
 ```bash
-python training/Model_2_Temporal/prepare_temporal_data.py
-python training/Model_2_Temporal/train_temporal_model.py
+python training/Model_2_Temporal/prepare_temporal_data.py --video-dir Videos_Train --cache-dir processed/temporal_video_cache
+python training/Model_2_Temporal/prepare_temporal_data.py --video-dir Videos_Validation --cache-dir processed/temporal_video_cache/validation
+python training/Model_2_Temporal/prepare_temporal_data.py --video-dir Videos_Test --cache-dir processed/temporal_video_cache/test
+python training/Model_2_Temporal/train_temporal_model.py --overwrite
 ```
 
-Quy trình gồm hai bước. Chạy `training/Model_2_Temporal/Prepare_Temporal_Data.bat` (hoặc `prepare_temporal_data.py`) lần đầu và sau khi thêm, xóa hoặc sửa video. Cache nằm trong `processed/temporal_video_cache/`; video không đổi được dùng lại, chỉ video mới/thay đổi mới cần đọc và trích đặc trưng. Sau đó, có thể chạy `training/Model_2_Temporal/Train_Temporal_Model.bat` (hoặc `train_temporal_model.py`) nhiều lần để train nhanh từ cache. Trainer kiểm tra cache với thư mục video nguồn và báo cần chạy lại bước chuẩn bị nếu cache thiếu/cũ. Các file Model 2, gồm `prepare_temporal_data.py`, `temporal_cache.py`, `train_temporal_model.py`, BAT hai bước và `train_sequence.py` (trainer thử nghiệm riêng), được gom trong `training/Model_2_Temporal/`. Model 2 không dùng các file `.npy` trong `data/` hoặc cache của Model 1. Nếu model đã tồn tại, BAT train sẽ hỏi xác nhận và sao lưu model cũ vào `models/backups/` trước khi train.
+Khi chạy thủ công với model đã có, hãy sao lưu `models/vsl_temporal_model.pkl` trước khi dùng `--overwrite`; BAT train thực hiện sao lưu tự động.
+
+Quy trình gồm hai bước. Chạy `training/Model_2_Temporal/Prepare_Temporal_Data.bat` (hoặc `prepare_temporal_data.py`) lần đầu và sau khi thêm, xóa hoặc sửa video. BAT chuẩn bị cache riêng cho `Videos_Train/`, `Videos_Validation/` và `Videos_Test/` trong `processed/temporal_video_cache/`; video không đổi được dùng lại, chỉ video mới/thay đổi mới cần đọc và trích đặc trưng. Sau đó, chạy `training/Model_2_Temporal/Train_Temporal_Model.bat` (hoặc `train_temporal_model.py`) để đánh giá trên validation, train model cuối bằng train + validation, rồi đánh giá độc lập trên test. `Videos_Test/` tuyệt đối không tham gia chọn model hay huấn luyện. Trainer kiểm tra từng cache có khớp thư mục video nguồn hay không và báo cần chuẩn bị lại nếu cache thiếu/cũ. Các file Model 2, gồm `prepare_temporal_data.py`, `temporal_cache.py`, `train_temporal_model.py`, BAT hai bước và `train_sequence.py` (trainer thử nghiệm riêng), được gom trong `training/Model_2_Temporal/`. Model 2 không dùng các file `.npy` trong `data/` hoặc cache của Model 1. Nếu model đã tồn tại, BAT train sẽ hỏi xác nhận và sao lưu model cũ vào `models/backups/` trước khi train.
 
 Mặc định bước chuẩn bị xử lý mỗi 8 frame và thu nhỏ video tối đa còn 1280 px. Thêm `--force` khi cần dựng lại toàn bộ cache. Model 2 là model chuỗi thời gian và được chọn mặc định; quản trị viên có thể đổi qua trang **Quản trị**. Các nhãn không có trong model chuỗi tiếp tục dùng kết quả của model từng frame. Độ chính xác của hai model nên được đánh giá trên cùng tập kiểm thử trước khi chọn model triển khai.
 
@@ -221,4 +229,4 @@ Trên Windows PowerShell, bật thử nghiệm trong cùng cửa sổ dùng đ�
 python main.py
 ```
 
-Đánh giá tách theo video giúp tránh để các frame từ cùng một clip lọt vào cả train và validation, nhưng chưa tách theo người ký vì video chưa có metadata người thực hiện. Lần huấn luyện hiện tại đạt accuracy 63,59% và macro F1 0,635 trên 574 video, 29 lớp, 3 fold; đây **không phải bằng chứng model chuỗi tốt hơn** model cũ và cũng không bảo đảm độ chính xác trên người dùng mới. Hãy so sánh hai model trên cùng tập video/người ký chưa dùng để huấn luyện trước khi bật model chuỗi rộng rãi.
+Đánh giá cross-validation chỉ dùng `Videos_Train/`; validation được báo cáo riêng trước khi thêm vào lần fit cuối. Tên lớp ở các split được căn chỉnh với nhãn mà Model 1 có thể xuất ra; lớp không tồn tại trong Model 1 sẽ bị loại và ghi cảnh báo vì ứng dụng không thể chuyển nhãn đó sang Model 2. Báo cáo cuối ghi riêng metrics train-CV, validation và test. Test hiện có ít lớp/video nên metrics của nó chỉ mang tính kiểm tra ban đầu, không đủ đại diện để khẳng định độ chính xác tổng quát. Việc gộp validation vào model cuối có thể tăng dữ liệu học, nhưng không đảm bảo accuracy sẽ tăng; hãy bổ sung nhiều video đa dạng và giữ test độc lập trước khi đánh giá model.

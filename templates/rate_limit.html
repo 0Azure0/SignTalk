@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#def6fa">
+  <title>Quá nhiều yêu cầu — SignTalk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <a class="brand auth-brand" href="{{ url_for('index') }}" aria-label="SignTalk">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span>sign<span class="brand-accent">talk</span></span>
+    </a>
+    <div class="auth-heading">
+      <span class="section-kicker">GIỚI HẠN TẦN SUẤT</span>
+      <h1>Thao tác quá nhanh</h1>
+      <p>{{ message }}</p>
+    </div>
+    <p class="auth-switch"><a href="{{ url_for('index') }}">Quay lại trang chính</a></p>
+  </main>
+</body>
+</html>

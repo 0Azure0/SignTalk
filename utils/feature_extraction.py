@@ -104,23 +104,27 @@ def extract_single_hand(mp_hands, hand_landmarks):
 
 
 def extract_face_result(face_results):
-    # Không phát hiện được khuôn mặt
-    if (
-        face_results is None
-        or face_results.multi_face_landmarks is None
-        or len(face_results.multi_face_landmarks) == 0
-    ):
+    if face_results is None:
         return np.zeros(2, dtype=np.float32)
 
-    # Có khuôn mặt
-    single_face = face_results.multi_face_landmarks[0]
+    multi_face_landmarks = getattr(face_results, "multi_face_landmarks", None)
+    if multi_face_landmarks:
+        single_face = multi_face_landmarks[0]
+        face_array = np.array(
+            [[lm.x, lm.y] for lm in single_face.landmark],
+            dtype=np.float32,
+        )
+        return np.mean(face_array, axis=0)
 
-    face_array = np.array(
-        [[lm.x, lm.y] for lm in single_face.landmark],
-        dtype=np.float32
-    )
+    detections = getattr(face_results, "detections", None)
+    if detections:
+        bbox = detections[0].location_data.relative_bounding_box
+        return np.array(
+            [bbox.xmin + bbox.width * 0.5, bbox.ymin + bbox.height * 0.5],
+            dtype=np.float32,
+        )
 
-    return np.mean(face_array, axis=0)
+    return np.zeros(2, dtype=np.float32)
 
 
 def extract_features(mp_hands, face_results, hand_results):

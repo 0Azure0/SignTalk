@@ -25,7 +25,7 @@ class ExpressionHandler:
         "Dien_thoai": "Điện thoại",
         "Hoc_tap": "Học tập",
         "Ki_hieu": "Kí hiệu",
-
+        "Trao_tang": "Trao tặng",
         # Added labels from the normalized video dataset
         "Am": "Ấm",
         "An": "Ăn",
@@ -506,6 +506,8 @@ class ExpressionHandler:
         "Kha_nang": "Khả năng",
         "Dao_dien": "Đạo diễn",
         "Cham_soc": "Chăm sóc",
+        "Tra_sua": "Trà sữa",
+        "Trao_tang": "Trao tặng",
     }
 
     def __init__(self):

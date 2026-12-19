@@ -26,6 +26,9 @@ from flask import (
     session,
     url_for,
 )
+from flask_limiter import Limiter
+from flask_limiter.errors import RateLimitExceeded
+from flask_limiter.util import get_remote_address
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import (
@@ -34,21 +37,20 @@ from config import (
     MODEL_CONFIDENCE,
     MODEL_NAME,
 )
-from utils.feature_extraction import FEATURE_COUNT, extract_features, extract_hand_result
+from utils.feature_extraction import (
+    FEATURE_COUNT,
+    extract_face_result,
+    extract_features,
+    extract_hand_result,
+)
 from utils.model import ASLClassificationModel
 from utils.sentence_translation import SentenceTranslator
 from utils.strings import ExpressionHandler
 from utils.temporal_model import TemporalClassificationModel
+from utils.video_promotion import build_known_class_choices, promote_video_file
 
 
 BASE_DIR = Path(__file__).resolve().parent
-app = Flask(__name__)
-app.secret_key = os.environ.get("SIGNTALK_SECRET_KEY") or secrets.token_hex(32)
-app.config.update(
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax",
-)
-app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
 if os.environ.get("VERCEL"):
     DATABASE_PATH = Path("/tmp") / "signtalk-users.sqlite3"
 else:
@@ -56,9 +58,67 @@ else:
 DATABASE_PATH = Path(
     os.environ.get("SIGNTALK_DATABASE_PATH", str(DATABASE_PATH))
 ).expanduser()
+
+
+def load_or_create_secret_key():
+    """Return SIGNTALK_SECRET_KEY or persist a local key beside the database."""
+    configured = os.environ.get("SIGNTALK_SECRET_KEY", "").strip()
+    if configured:
+        return configured
+
+    secret_path = Path(
+        os.environ.get("SIGNTALK_SECRET_KEY_PATH", str(DATABASE_PATH.parent / ".secret_key"))
+    ).expanduser()
+    try:
+        if secret_path.is_file():
+            stored = secret_path.read_text(encoding="utf-8").strip()
+            if stored:
+                return stored
+        secret_path.parent.mkdir(parents=True, exist_ok=True)
+        generated = secrets.token_hex(32)
+        secret_path.write_text(generated, encoding="utf-8")
+        try:
+            os.chmod(secret_path, 0o600)
+        except OSError:
+            pass
+        return generated
+    except OSError:
+        return secrets.token_hex(32)
+
+
+def get_rate_limit_key():
+    forwarded_for = request.headers.get("X-Forwarded-For", "")
+    client_ip = (
+        request.headers.get("CF-Connecting-IP", "").strip()
+        or (forwarded_for.split(",")[0].strip() if forwarded_for else "")
+        or get_remote_address()
+    )
+    if "user_id" in session:
+        return f"user:{session['user_id']}:{client_ip}"
+    return f"ip:{client_ip}"
+
+
+app = Flask(__name__)
+app.secret_key = load_or_create_secret_key()
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=(
+        os.environ.get("SIGNTALK_COOKIE_SECURE") == "1"
+        or bool(os.environ.get("VERCEL"))
+    ),
+)
+app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
+limiter = Limiter(
+    key_func=get_rate_limit_key,
+    app=app,
+    storage_uri="memory://",
+    enabled=os.environ.get("SIGNTALK_DISABLE_RATE_LIMIT") != "1",
+)
 DATA_DIRECTORY = BASE_DIR / "data"
 AUDIO_DIRECTORY = BASE_DIR / "audio"
 VIDEO_SAMPLE_DIRECTORY = BASE_DIR / "Video_mau"
+VIDEO_TRAIN_DIRECTORY = BASE_DIR / "Videos_Train"
 VIDEO_TEMP_DIRECTORY = BASE_DIR / "Video_temp"
 VIDEO_UPDATE_DIRECTORY = BASE_DIR / "Video_update"
 VIDEO_REJECTED_DIRECTORY = BASE_DIR / "Video_rejected"
@@ -365,11 +425,27 @@ def initialize_database():
                 rejection_reason TEXT NOT NULL DEFAULT '',
                 reviewed_by INTEGER,
                 reviewed_at TEXT,
+                promoted_label TEXT NOT NULL DEFAULT '',
+                promoted_targets TEXT NOT NULL DEFAULT '',
+                promoted_at TEXT,
                 FOREIGN KEY (contributor_id) REFERENCES users (id),
                 FOREIGN KEY (reviewed_by) REFERENCES users (id)
             )
             """
         )
+        contribution_columns = {
+            column["name"]
+            for column in connection.execute("PRAGMA table_info(video_contributions)")
+        }
+        for column_name, column_def in (
+            ("promoted_label", "TEXT NOT NULL DEFAULT ''"),
+            ("promoted_targets", "TEXT NOT NULL DEFAULT ''"),
+            ("promoted_at", "TEXT"),
+        ):
+            if column_name not in contribution_columns:
+                connection.execute(
+                    f"ALTER TABLE video_contributions ADD COLUMN {column_name} {column_def}"
+                )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS page_visits_visited_at "
             "ON page_visits(visited_at)"
@@ -525,7 +601,7 @@ def get_sentence_translator():
 
 initialize_database()
 
-mp_face_mesh = mp.solutions.face_mesh
+mp_face_detection = mp.solutions.face_detection
 mp_hands = mp.solutions.hands
 expression_handler = ExpressionHandler()
 model = ASLClassificationModel.load_model(str(BASE_DIR / "models" / MODEL_NAME))
@@ -537,11 +613,9 @@ else:
         "The Model 2 temporal artifact is missing: %s",
         TEMPORAL_MODEL_PATH,
     )
-face_mesh = mp_face_mesh.FaceMesh(
-    max_num_faces=1,
-    refine_landmarks=True,
+face_detection = mp_face_detection.FaceDetection(
+    model_selection=0,
     min_detection_confidence=MODEL_CONFIDENCE,
-    min_tracking_confidence=MODEL_CONFIDENCE,
 )
 hands = mp_hands.Hands(
     static_image_mode=True,
@@ -862,6 +936,7 @@ def contribute():
 
 @app.route("/share-signs", methods=["GET", "POST"])
 @login_required
+@limiter.limit("10 per minute; 30 per hour", methods=["POST"])
 def share_signs():
     if request.method == "POST":
         if not validate_csrf_token():
@@ -1019,42 +1094,17 @@ def admin_videos():
                 "SELECT * FROM video_contributions WHERE id = ?",
                 (video_id,),
             ).fetchone()
-        if video is None or video["status"] != "PENDING":
-            flash("Video không còn ở trạng thái chờ duyệt.", "error")
+        if video is None:
+            flash("Không tìm thấy video cần xử lý.", "error")
         elif action == "approve":
-            source = Path(video["storage_path"])
-            if not source.is_file():
-                flash("Không tìm thấy tệp video tạm để duyệt.", "error")
-            else:
-                destination = VIDEO_UPDATE_DIRECTORY / video["stored_name"]
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(source), str(destination))
-                try:
-                    with get_db_connection() as connection:
-                        connection.execute(
-                            """
-                            UPDATE video_contributions
-                            SET status = 'APPROVED', storage_path = ?,
-                                reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
-                                rejection_reason = ''
-                            WHERE id = ? AND status = 'PENDING'
-                            """,
-                            (str(destination), session["user_id"], video_id),
-                        )
-                except Exception:
-                    shutil.move(str(destination), str(source))
-                    raise
-                flash("Đã duyệt video và chuyển vào kho Video_update.", "success")
-        elif action == "reject":
-            reason = request.form.get("rejection_reason", "").strip()
-            if not 3 <= len(reason) <= 1000:
-                flash("Lý do từ chối cần dài từ 3 đến 1.000 ký tự.", "error")
+            if video["status"] != "PENDING":
+                flash("Video không còn ở trạng thái chờ duyệt.", "error")
             else:
                 source = Path(video["storage_path"])
-                destination = VIDEO_REJECTED_DIRECTORY / video["stored_name"]
                 if not source.is_file():
-                    flash("Không tìm thấy tệp video tạm để từ chối.", "error")
+                    flash("Không tìm thấy tệp video tạm để duyệt.", "error")
                 else:
+                    destination = VIDEO_UPDATE_DIRECTORY / video["stored_name"]
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(source), str(destination))
                     try:
@@ -1062,22 +1112,94 @@ def admin_videos():
                             connection.execute(
                                 """
                                 UPDATE video_contributions
-                                SET status = 'REJECTED', storage_path = ?,
-                                    rejection_reason = ?, reviewed_by = ?,
-                                    reviewed_at = CURRENT_TIMESTAMP
+                                SET status = 'APPROVED', storage_path = ?,
+                                    reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
+                                    rejection_reason = ''
                                 WHERE id = ? AND status = 'PENDING'
                                 """,
-                                (
-                                    str(destination),
-                                    reason,
-                                    session["user_id"],
-                                    video_id,
-                                ),
+                                (str(destination), session["user_id"], video_id),
                             )
                     except Exception:
                         shutil.move(str(destination), str(source))
                         raise
-                    flash("Đã từ chối video và lưu lý do kiểm duyệt.", "success")
+                    flash("Đã duyệt video và chuyển vào kho Video_update.", "success")
+        elif action == "reject":
+            if video["status"] != "PENDING":
+                flash("Video không còn ở trạng thái chờ duyệt.", "error")
+            else:
+                reason = request.form.get("rejection_reason", "").strip()
+                if not 3 <= len(reason) <= 1000:
+                    flash("Lý do từ chối cần dài từ 3 đến 1.000 ký tự.", "error")
+                else:
+                    source = Path(video["storage_path"])
+                    destination = VIDEO_REJECTED_DIRECTORY / video["stored_name"]
+                    if not source.is_file():
+                        flash("Không tìm thấy tệp video tạm để từ chối.", "error")
+                    else:
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(source), str(destination))
+                        try:
+                            with get_db_connection() as connection:
+                                connection.execute(
+                                    """
+                                    UPDATE video_contributions
+                                    SET status = 'REJECTED', storage_path = ?,
+                                        rejection_reason = ?, reviewed_by = ?,
+                                        reviewed_at = CURRENT_TIMESTAMP
+                                    WHERE id = ? AND status = 'PENDING'
+                                    """,
+                                    (
+                                        str(destination),
+                                        reason,
+                                        session["user_id"],
+                                        video_id,
+                                    ),
+                                )
+                        except Exception:
+                            shutil.move(str(destination), str(source))
+                            raise
+                        flash("Đã từ chối video và lưu lý do kiểm duyệt.", "success")
+        elif action == "promote":
+            if video is None or video["status"] != "APPROVED":
+                flash("Chỉ có thể phân loại video đã được duyệt.", "error")
+            else:
+                class_label = request.form.get("class_label", "").strip() or video["meaning"]
+                target_train = request.form.get("target_train") == "1"
+                target_sample = request.form.get("target_sample") == "1"
+                if not target_train and not target_sample:
+                    flash("Hãy chọn ít nhất một thư mục đích (Videos_Train hoặc Video_mau).", "error")
+                else:
+                    source = Path(video["storage_path"])
+                    if not source.is_file():
+                        source = VIDEO_UPDATE_DIRECTORY / video["stored_name"]
+                    try:
+                        class_name, created_paths = promote_video_file(
+                            source,
+                            class_label,
+                            train_root=VIDEO_TRAIN_DIRECTORY if target_train else None,
+                            sample_root=VIDEO_SAMPLE_DIRECTORY if target_sample else None,
+                        )
+                    except (FileNotFoundError, ValueError) as error:
+                        flash(str(error), "error")
+                    else:
+                        targets_summary = ", ".join(
+                            f"{'Videos_Train' if key == 'train' else 'Video_mau'}/{class_name}/{path.name}"
+                            for key, path in created_paths.items()
+                        )
+                        with get_db_connection() as connection:
+                            connection.execute(
+                                """
+                                UPDATE video_contributions
+                                SET promoted_label = ?, promoted_targets = ?,
+                                    promoted_at = CURRENT_TIMESTAMP
+                                WHERE id = ? AND status = 'APPROVED'
+                                """,
+                                (class_name, targets_summary, video_id),
+                            )
+                        flash(
+                            f"Đã gán nhãn lớp '{class_name}' và đưa vào: {targets_summary}.",
+                            "success",
+                        )
         else:
             flash("Hành động kiểm duyệt không hợp lệ.", "error")
         return redirect(url_for("admin_videos"))
@@ -1094,6 +1216,16 @@ def admin_videos():
             JOIN users u ON u.id = v.contributor_id
             WHERE v.status = 'PENDING'
             ORDER BY v.submitted_at DESC, v.id DESC
+            """
+        ).fetchall()
+        approved_videos = connection.execute(
+            """
+            SELECT v.*, u.username, u.display_name
+            FROM video_contributions v
+            JOIN users u ON u.id = v.contributor_id
+            WHERE v.status = 'APPROVED'
+            ORDER BY (v.promoted_label != '') ASC, v.reviewed_at DESC, v.id DESC
+            LIMIT 100
             """
         ).fetchall()
         history_videos = connection.execute(
@@ -1115,11 +1247,14 @@ def admin_videos():
         csrf_token=csrf_token(),
         active_page="admin-videos",
         pending_videos=pending_videos,
+        approved_videos=approved_videos,
         history_videos=history_videos,
+        class_choices=build_known_class_choices(),
     )
 
 
 @app.route("/login", methods=["GET", "POST"])
+@limiter.limit("10 per minute; 30 per hour", methods=["POST"])
 def login():
     if "user_id" in session:
         return redirect(url_for("index"))
@@ -1144,6 +1279,7 @@ def login():
 
 
 @app.route("/register", methods=["GET", "POST"])
+@limiter.limit("5 per minute; 20 per hour", methods=["POST"])
 def register():
     if "user_id" in session:
         return redirect(url_for("index"))
@@ -1249,7 +1385,10 @@ def translate_sentence():
 
 @app.post("/api/predict")
 @login_required
+@limiter.limit("600 per minute", methods=["POST"])
 def predict():
+    if not validate_csrf_token():
+        return jsonify(error="Phiên nhận diện đã hết hạn. Vui lòng tải lại trang."), 400
     settings = get_system_settings()
     if settings["active_model"] == "2" and temporal_model is None:
         return jsonify(error="Model 2 chưa được cài đặt trên máy chủ."), 503
@@ -1266,18 +1405,14 @@ def predict():
 
     try:
         with inference_lock:
-            face_results = face_mesh.process(rgb_image)
+            face_results = face_detection.process(rgb_image)
             hand_results = hands.process(rgb_image)
-            face_detected = bool(face_results.multi_face_landmarks)
-            face_center = None
-            if face_detected:
-                face_center = np.mean(
-                    [
-                        [landmark.x, landmark.y]
-                        for landmark in face_results.multi_face_landmarks[0].landmark
-                    ],
-                    axis=0,
-                ).tolist()
+            face_detected = bool(face_results.detections)
+            face_center = (
+                extract_face_result(face_results).tolist()
+                if face_detected
+                else None
+            )
             if not hand_results.multi_hand_landmarks:
                 return jsonify(
                     label=None,
@@ -1339,8 +1474,7 @@ def predict_sequence():
     fallback_label = payload.get("fallback_label")
     sequence_data = payload.get("sequence")
     if (
-        not isinstance(fallback_label, str)
-        or fallback_label not in model.mapping.values()
+        (fallback_label is not None and not isinstance(fallback_label, str))
         or not isinstance(sequence_data, list)
         or not 3 <= len(sequence_data) <= 120
     ):
@@ -1356,14 +1490,9 @@ def predict_sequence():
     ):
         return jsonify(error="Đặc trưng chuỗi không đúng schema hiện tại."), 400
 
-    used_temporal_model = fallback_label in temporal_model.id_to_label.values()
     try:
         with inference_lock:
-            label = (
-                temporal_model.predict(sequence)
-                if used_temporal_model
-                else fallback_label
-            )
+            label, confidence = temporal_model.predict_with_confidence(sequence)
     except ValueError:
         app.logger.exception("Lỗi schema khi phân loại chuỗi ký hiệu")
         return jsonify(error="Không thể phân tích chuỗi ký hiệu."), 400
@@ -1381,13 +1510,28 @@ def predict_sequence():
             if normalized_label in AUDIO_FILES_BY_LABEL
             else None
         ),
-        used_temporal_model=used_temporal_model,
+        used_temporal_model=True,
+        confidence=round(float(confidence), 4),
     )
 
 
 @app.errorhandler(413)
 def request_too_large(_error):
     return jsonify(error="Tệp tải lên vượt quá dung lượng cho phép 50 MB."), 413
+
+
+@app.errorhandler(RateLimitExceeded)
+def rate_limit_exceeded(_error):
+    message = "Bạn thao tác quá nhanh. Vui lòng đợi ít phút rồi thử lại."
+    if request.path.startswith("/api/"):
+        return jsonify(error=message), 429
+    return (
+        render_template(
+            "rate_limit.html",
+            message=message,
+        ),
+        429,
+    )
 
 
 @app.after_request
