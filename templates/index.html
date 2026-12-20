@@ -32,9 +32,33 @@
       <div><span class="section-kicker">01 / CAMERA</span><h2>Khung hình trực tiếp</h2></div>
       <span class="live-pill" id="live-pill"><i></i> CHỜ KẾT NỐI</span>
     </div>
+    <button class="mobile-menu-trigger" id="mobile-menu-trigger" type="button" aria-controls="mobile-app-menu" aria-expanded="false" aria-label="Mở menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="mobile-app-menu" id="mobile-app-menu" aria-label="Menu ứng dụng" hidden>
+      <div class="mobile-app-menu-heading">
+        <strong>Menu SignTalk</strong>
+        <button id="mobile-menu-close" type="button" aria-label="Đóng menu">×</button>
+      </div>
+      <a href="{{ url_for('index') }}"><span>◉</span><div><strong>Studio nhận diện</strong><small>Camera và nhận diện ký hiệu</small></div></a>
+      <a href="{{ url_for('guide') }}"><span>▤</span><div><strong>Tra cứu từ vựng</strong><small>Từ điển và video mẫu</small></div></a>
+      <a href="{{ url_for('share_signs') }}"><span>⌁</span><div><strong>Đóng góp video</strong><small>Chia sẻ ký hiệu mới</small></div></a>
+      <a href="{{ url_for('reviews') }}"><span>★</span><div><strong>Đánh giá</strong><small>Góp ý trải nghiệm</small></div></a>
+      <a href="{{ url_for('contribute') }}"><span>♡</span><div><strong>Ủng hộ SignTalk</strong><small>Thông tin đóng góp</small></div></a>
+      <a href="{{ url_for('chatbot_page') }}"><span>🤖</span><div><strong>Chatbot hỗ trợ</strong><small>Hỏi đáp trợ lý</small></div></a>
+      <a href="{{ url_for('profile') }}"><span>●</span><div><strong>Hồ sơ người dùng</strong><small>Thông tin tài khoản</small></div></a>
+      {% if user.role == 'admin' %}
+      <a href="{{ url_for('admin') }}"><span>⚙</span><div><strong>Cấu hình hệ thống</strong><small>Quản trị SignTalk</small></div></a>
+      <a href="{{ url_for('admin_videos') }}"><span>▣</span><div><strong>Quản lý video</strong><small>Duyệt video đóng góp</small></div></a>
+      {% endif %}
+    </nav>
     <div class="camera-stage" id="camera-stage">
       <video id="camera-video" autoplay playsinline muted></video>
       <canvas id="capture-canvas" hidden></canvas>
+      <div class="mobile-recognition-result" id="mobile-recognition-result" aria-live="polite" hidden>
+        <span>KẾT QUẢ NHẬN DIỆN</span>
+        <strong id="mobile-result-word">Sẵn sàng</strong>
+      </div>
       <div class="camera-placeholder" id="camera-placeholder">
         <div class="camera-placeholder-icon">⌁</div>
         <strong>Sẵn sàng kết nối camera</strong>

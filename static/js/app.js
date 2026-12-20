@@ -51,6 +51,8 @@ let livePreviewStableLabel = null;
 let sentenceSigns = [];
 let translationPending = false;
 let translationRequestId = 0;
+let mobileOverlayLabel = "";
+let mobileOverlayCandidates = [];
 
 const MIN_GESTURE_MS = 1000;
 const END_AFTER_STILL_MS = 750;
@@ -202,6 +204,7 @@ function requestLiveTemporalPreview(sequence, fallbackLabel, gestureId) {
           stablePreview[1] >= 3
         ) {
           livePreviewStableLabel = stablePreview[0];
+          updateStableMobileOverlay(livePreviewStableLabel);
         }
       } else {
         livePreviewLabelHistory = [];
@@ -451,6 +454,9 @@ function resetGesture() {
   livePreviewStableLabel = null;
   livePreviewDisplayLabel = null;
   livePreviewConfidence = null;
+  mobileOverlayLabel = "";
+  mobileOverlayCandidates = [];
+  updateMobileRecognitionOverlay("");
   document.getElementById("camera-tip").innerHTML =
     "<span>✧</span> Đưa tay vào khung hình để xem kết quả nhận diện trực tiếp.";
   document.getElementById("result-word").innerHTML =
@@ -461,6 +467,31 @@ function resetGesture() {
   document.getElementById("face-status").textContent = "—";
   document.getElementById("hands-status").textContent = "—";
   document.getElementById("live-pill").innerHTML = "<i></i> ĐANG QUÉT";
+}
+
+function updateMobileRecognitionOverlay(label) {
+  if (window.matchMedia("(max-width: 560px)").matches) {
+    const overlay = document.getElementById("mobile-recognition-result");
+    if (!overlay) return;
+    overlay.hidden = !label;
+    document.getElementById("mobile-result-word").textContent = label || "Sẵn sàng";
+  }
+}
+
+function updateStableMobileOverlay(label) {
+  if (!label) return;
+  mobileOverlayCandidates.push(label);
+  if (mobileOverlayCandidates.length > 5) mobileOverlayCandidates.shift();
+  const winning = getWinningPrediction(mobileOverlayCandidates);
+  if (
+    mobileOverlayCandidates.length >= 4 &&
+    winning &&
+    winning[1] >= 3 &&
+    winning[0] !== mobileOverlayLabel
+  ) {
+    mobileOverlayLabel = winning[0];
+    updateMobileRecognitionOverlay(mobileOverlayLabel);
+  }
 }
 
 function getWinningPrediction(predictions) {
@@ -645,6 +676,7 @@ function consumeFrame(result) {
     }
     if (!sequenceModelAvailable || !livePreviewDisplayLabel) {
       if (winner) {
+        updateStableMobileOverlay(winner[0]);
         document.getElementById("result-word").innerHTML =
           `${escapeHtml(winner[0])}<span class="result-period">.</span>`;
         document.getElementById("result-description").textContent =
@@ -803,6 +835,7 @@ async function startCamera() {
     livePill.classList.add("is-live");
     livePill.innerHTML = "<i></i> ĐANG HOẠT ĐỘNG";
     resetGesture();
+    updateMobileRecognitionOverlay("Sẵn sàng");
     analyzeFrame();
   } catch (error) {
     if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
@@ -913,6 +946,7 @@ async function switchCamera() {
     cameraFacingMode = getCameraFacingMode(nextStream, nextFacingMode);
     video.classList.toggle("is-mirrored", cameraFacingMode === "user");
     resetGesture();
+    updateMobileRecognitionOverlay("Sẵn sàng");
     if (cameraFacingMode === "environment") {
       document.getElementById("camera-tip").innerHTML =
         "<span>✧</span> Camera sau: đặt tay cách camera 0.5–1 m, giữ đủ sáng và tránh vật/âm mờ ở nền.";
@@ -1002,11 +1036,29 @@ function stopCamera() {
   document.getElementById("face-status").textContent = "—";
   document.getElementById("hands-status").textContent = "—";
   scanPhase = "scanning";
+  updateMobileRecognitionOverlay("");
 }
 
 startButton.addEventListener("click", startCamera);
 stopButton.addEventListener("click", stopCamera);
 switchCameraButton.addEventListener("click", switchCamera);
+const mobileMenuTrigger = document.getElementById("mobile-menu-trigger");
+const mobileAppMenu = document.getElementById("mobile-app-menu");
+const mobileMenuClose = document.getElementById("mobile-menu-close");
+
+function setMobileMenu(open) {
+  if (!mobileAppMenu || !mobileMenuTrigger) return;
+  mobileAppMenu.hidden = !open;
+  mobileMenuTrigger.setAttribute("aria-expanded", String(open));
+}
+
+mobileMenuTrigger?.addEventListener("click", () =>
+  setMobileMenu(mobileAppMenu?.hidden !== false),
+);
+mobileMenuClose?.addEventListener("click", () => setMobileMenu(false));
+window.addEventListener("resize", () => {
+  if (!window.matchMedia("(max-width: 560px)").matches) setMobileMenu(false);
+});
 speechToggle.addEventListener("click", () => setSpeechEnabled(!speechEnabled));
 translateSentenceButton.addEventListener("click", translateSentence);
 clearSentenceButton.addEventListener("click", clearSentence);
