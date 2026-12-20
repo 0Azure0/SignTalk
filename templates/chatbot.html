@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}Chatbot hỗ trợ — SignTalk{% endblock %}
+{% block breadcrumb_title %}Chatbot hỗ trợ{% endblock %}
+
+{% block page_heading %}
+<section class="page-heading">
+  <div>
+    <div class="eyebrow"><span class="eyebrow-line"></span> TRỢ LÝ SIGNTALK</div>
+    <h1>Chatbot <span>hỗ trợ.</span></h1>
+    <p class="heading-copy">Đặt câu hỏi về cách sử dụng SignTalk và các ký hiệu.</p>
+  </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<section class="chatbot-page">
+  <div class="chatbot-toolbar">
+    <div>
+      <strong><span aria-hidden="true">🤖</span> Trợ lý SignTalk</strong>
+      <span>{{ "Đang sẵn sàng" if chatbot_configured else "Chưa cấu hình API" }}</span>
+    </div>
+    {% if user.role == 'admin' %}
+    <a class="text-button" href="{{ url_for('admin') }}">Cấu hình API</a>
+    {% endif %}
+  </div>
+  <div class="chatbot-messages" id="chatbot-messages" aria-live="polite">
+    {% if chatbot_configured %}
+    <div class="chatbot-message assistant"><span class="chatbot-message-avatar" aria-hidden="true">🤖</span><div class="chatbot-message-bubble">Xin chào! Tôi có thể hỗ trợ gì cho bạn?</div></div>
+    {% else %}
+    <div class="chatbot-message assistant"><span class="chatbot-message-avatar" aria-hidden="true">🤖</span><div class="chatbot-message-bubble">Chatbot chưa được quản trị viên cấu hình API. {% if user.role == 'admin' %}Hãy thêm API key trong Cấu hình hệ thống.{% endif %}</div></div>
+    {% endif %}
+  </div>
+  <form class="chatbot-compose" id="chatbot-form">
+    <textarea id="chatbot-input" maxlength="2000" rows="2" placeholder="Nhập câu hỏi..." {{ 'disabled' if not chatbot_configured else '' }}></textarea>
+    <button class="form-submit" type="submit" {{ 'disabled' if not chatbot_configured else '' }}>Gửi</button>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const form = document.getElementById("chatbot-form");
+    if (!form) return;
+    const input = document.getElementById("chatbot-input");
+    const messages = document.getElementById("chatbot-messages");
+    const storageKey = "signtalk-chat-history-{{ user.id }}";
+
+    function appendMessage(role, text) {
+      const message = document.createElement("div");
+      message.className = "chatbot-message " + role;
+    const avatar = document.createElement("span");
+    avatar.className = "chatbot-message-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.textContent = role === "user" ? "Bạn" : "🤖";
+    const bubble = document.createElement("div");
+    bubble.className = "chatbot-message-bubble";
+    bubble.textContent = text;
+    message.append(avatar, bubble);
+      messages.append(message);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      if (Array.isArray(saved) && saved.length) {
+        messages.replaceChildren();
+        saved.forEach((item) => {
+          if (item && (item.role === "user" || item.role === "assistant") && typeof item.text === "string") {
+            appendMessage(item.role, item.text);
+          }
+        });
+      }
+    } catch (error) {
+      localStorage.removeItem(storageKey);
+    }
+
+    function remember(role, text) {
+      let saved = [];
+      try {
+        saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+        if (!Array.isArray(saved)) saved = [];
+      } catch (error) {
+        saved = [];
+      }
+      saved.push({role, text});
+      if (saved.length > 50) saved = saved.slice(-50);
+      localStorage.setItem(storageKey, JSON.stringify(saved));
+    }
+
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const message = input.value.trim();
+      if (!message) return;
+      appendMessage("user", message);
+      remember("user", message);
+      input.value = "";
+      const pending = document.createElement("div");
+      pending.className = "chatbot-message assistant pending";
+      const pendingAvatar = document.createElement("span");
+      pendingAvatar.className = "chatbot-message-avatar";
+      pendingAvatar.textContent = "🤖";
+      const pendingBubble = document.createElement("div");
+      pendingBubble.className = "chatbot-message-bubble";
+      pendingBubble.textContent = "Đang trả lời…";
+      pending.append(pendingAvatar, pendingBubble);
+      messages.append(pending);
+      messages.scrollTop = messages.scrollHeight;
+      try {
+        const response = await fetch("/api/chatbot", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-CSRF-Token": "{{ csrf_token }}"},
+          body: JSON.stringify({message}),
+          signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(70000)
+            : undefined
+        });
+        const result = await response.json();
+        pendingBubble.textContent = result.answer || result.error || "Không có phản hồi.";
+        pending.classList.remove("pending");
+        remember("assistant", pendingBubble.textContent);
+      } catch (error) {
+        pendingBubble.textContent = error.name === "TimeoutError" || error.name === "AbortError"
+          ? "Chatbot phản hồi quá lâu. Hãy thử lại hoặc kiểm tra endpoint/model."
+          : "Không thể kết nối chatbot.";
+        pending.classList.remove("pending");
+        remember("assistant", pendingBubble.textContent);
+      }
+      messages.scrollTop = messages.scrollHeight;
+    });
+  })();
+</script>
+{% endblock %}

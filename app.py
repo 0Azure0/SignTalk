@@ -6,11 +6,21 @@ import sqlite3
 import time
 import unicodedata
 import uuid
+import datetime
+import json
+import urllib.request
+import urllib.error
 from contextlib import contextmanager
 from functools import lru_cache, wraps
 from pathlib import Path
 from threading import Lock
-from urllib.parse import quote, urlencode
+from urllib.parse import (
+    parse_qs,
+    quote,
+    urlencode,
+    urlsplit,
+    urlunsplit,
+)
 
 import cv2
 import mediapipe as mp
@@ -22,6 +32,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    Response,
     send_from_directory,
     session,
     url_for,
@@ -142,6 +153,9 @@ DEFAULT_SYSTEM_SETTINGS = {
     "vietqr_bank_id": "",
     "vietqr_account_no": "",
     "vietqr_account_name": "",
+    "chatbot_api_key": "",
+    "chatbot_api_url": "https://api.openai.com/v1/chat/completions",
+    "chatbot_model": "gpt-4o-mini",
 }
 TRACKED_PAGE_ENDPOINTS = {
     "index",
@@ -325,7 +339,11 @@ def build_video_catalog():
                         "url": url_for(
                             "sample_video",
                             filename=f"{folder.name}/{video.name}",
-                        )
+                        ),
+                        "poster_url": url_for(
+                            "sample_video_poster",
+                            filename=f"{folder.name}/{video.name}",
+                        ),
                     }
                     for video in videos
                 ],
@@ -358,6 +376,16 @@ def initialize_database():
                 "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' "
                 "CHECK (role IN ('user', 'admin'))"
             )
+        for column_name, column_def in (
+            ("gender", "TEXT NOT NULL DEFAULT ''"),
+            ("birth_date", "TEXT NOT NULL DEFAULT ''"),
+            ("hometown", "TEXT NOT NULL DEFAULT ''"),
+            ("user_type", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if column_name not in user_columns:
+                connection.execute(
+                    f"ALTER TABLE users ADD COLUMN {column_name} {column_def}"
+                )
         connection.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS one_admin_account "
             "ON users(role) WHERE role = 'admin'"
@@ -398,9 +426,26 @@ def initialize_database():
             """
             CREATE TABLE IF NOT EXISTS page_visits (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                visited_at INTEGER NOT NULL
+                visited_at INTEGER NOT NULL,
+                session_key TEXT NOT NULL DEFAULT '',
+                endpoint TEXT NOT NULL DEFAULT '',
+                visit_day TEXT NOT NULL DEFAULT ''
             )
             """
+        )
+        visit_columns = {
+            column["name"]
+            for column in connection.execute("PRAGMA table_info(page_visits)")
+        }
+        for column_name in ("session_key", "endpoint", "visit_day"):
+            if column_name not in visit_columns:
+                connection.execute(
+                    f"ALTER TABLE page_visits ADD COLUMN {column_name} TEXT NOT NULL DEFAULT ''"
+                )
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS page_visits_unique_session "
+            "ON page_visits(session_key, endpoint, visit_day) "
+            "WHERE session_key <> ''"
         )
         connection.execute(
             """
@@ -506,15 +551,16 @@ def get_visit_stats():
         counts = connection.execute(
             """
             SELECT
-                COALESCE(SUM(CASE WHEN visited_at >= ? THEN 1 ELSE 0 END), 0)
+                COALESCE(COUNT(DISTINCT CASE WHEN visited_at >= ? AND session_key <> '' THEN session_key END), 0)
                     AS day_visits,
-                COALESCE(SUM(CASE WHEN visited_at >= ? THEN 1 ELSE 0 END), 0)
+                COALESCE(COUNT(DISTINCT CASE WHEN visited_at >= ? AND session_key <> '' THEN session_key END), 0)
                     AS week_visits,
-                COUNT(*) AS month_visits
+                COALESCE(COUNT(DISTINCT CASE WHEN visited_at >= ? AND session_key <> '' THEN session_key END), 0)
+                    AS month_visits
             FROM page_visits
             WHERE visited_at >= ?
             """,
-            (day_cutoff, week_cutoff, month_cutoff),
+            (day_cutoff, week_cutoff, month_cutoff, month_cutoff),
         ).fetchone()
     return {
         "day": counts["day_visits"],
@@ -523,13 +569,22 @@ def get_visit_stats():
     }
 
 
-def record_page_visit():
+def record_page_visit(endpoint):
     visited_at = int(time.time())
     month_cutoff = visited_at - VISIT_STATS_WINDOWS["month"]
+    session_key = session.get("_visit_session_key")
+    if not session_key:
+        session_key = secrets.token_urlsafe(24)
+        session["_visit_session_key"] = session_key
+    visit_day = time.strftime("%Y-%m-%d", time.gmtime(visited_at))
     with get_db_connection() as connection:
         connection.execute(
-            "INSERT INTO page_visits (visited_at) VALUES (?)",
-            (visited_at,),
+            """
+            INSERT OR IGNORE INTO page_visits
+                (visited_at, session_key, endpoint, visit_day)
+            VALUES (?, ?, ?, ?)
+            """,
+            (visited_at, session_key, endpoint or "", visit_day),
         )
         connection.execute(
             "DELETE FROM page_visits WHERE visited_at < ?",
@@ -551,6 +606,15 @@ def validate_csrf_token():
     )
     stored_token = session.get("_csrf_token", "")
     return bool(stored_token) and secrets.compare_digest(submitted_token, stored_token)
+
+
+@app.context_processor
+def inject_shared_template_data():
+    settings = get_system_settings()
+    return {
+        "chatbot_configured": bool(settings.get("chatbot_api_key")),
+        "csrf_token": csrf_token(),
+    }
 
 
 def login_required(view):
@@ -726,7 +790,7 @@ def reviews():
         ).fetchone()
         review_list = connection.execute(
             """
-            SELECT reviews.rating, reviews.comment, reviews.created_at,
+            SELECT reviews.id, reviews.rating, reviews.comment, reviews.created_at,
                    users.display_name
             FROM reviews
             JOIN users ON users.id = reviews.user_id
@@ -750,6 +814,18 @@ def reviews():
     )
 
 
+@app.post("/reviews/<int:review_id>/delete")
+@admin_required
+def delete_review(review_id):
+    if not validate_csrf_token():
+        flash("Phiên quản trị đã hết hạn. Vui lòng thử lại.", "error")
+        return redirect(url_for("reviews"))
+    with get_db_connection() as connection:
+        connection.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
+    flash("Đã xóa đánh giá.", "success")
+    return redirect(url_for("reviews"))
+
+
 @app.route("/admin", methods=["GET", "POST"])
 @admin_required
 def admin():
@@ -762,6 +838,9 @@ def admin():
         bank_id = request.form.get("vietqr_bank_id", "").strip()
         account_no = request.form.get("vietqr_account_no", "").strip()
         account_name = request.form.get("vietqr_account_name", "").strip()
+        chatbot_api_key = request.form.get("chatbot_api_key", "").strip()
+        chatbot_api_url = request.form.get("chatbot_api_url", "").strip()
+        chatbot_model = request.form.get("chatbot_model", "").strip()
         if selected_model not in {"1", "2"}:
             flash("Vui lòng chọn một mô hình hợp lệ.", "error")
         elif (
@@ -789,6 +868,9 @@ def admin():
                 "vietqr_bank_id": bank_id,
                 "vietqr_account_no": account_no,
                 "vietqr_account_name": account_name,
+                "chatbot_api_key": chatbot_api_key,
+                "chatbot_api_url": chatbot_api_url or "https://api.openai.com/v1/chat/completions",
+                "chatbot_model": chatbot_model or "gpt-4o-mini",
             }
             with get_db_connection() as connection:
                 connection.executemany(
@@ -807,6 +889,19 @@ def admin():
             "SELECT id, username, display_name, role FROM users WHERE id = ?",
             (session["user_id"],),
         ).fetchone()
+        registered_users = connection.execute(
+            "SELECT username FROM users WHERE role = 'user' ORDER BY username COLLATE NOCASE"
+        ).fetchall()
+        user_type_stats = connection.execute(
+            """
+            SELECT
+                SUM(CASE WHEN user_type = 'deaf' THEN 1 ELSE 0 END) AS deaf,
+                SUM(CASE WHEN user_type = 'family' THEN 1 ELSE 0 END) AS family,
+                SUM(CASE WHEN user_type = 'general' THEN 1 ELSE 0 END) AS general,
+                SUM(CASE WHEN user_type = '' OR user_type IS NULL THEN 1 ELSE 0 END) AS unspecified
+            FROM users WHERE role = 'user'
+            """
+        ).fetchone()
     if user is None:
         session.clear()
         return redirect(url_for("login"))
@@ -818,6 +913,8 @@ def admin():
         settings=settings,
         temporal_model_available=temporal_model is not None,
         visit_stats=get_visit_stats(),
+        registered_users=registered_users,
+        user_type_stats=user_type_stats,
     )
 
 
@@ -1325,6 +1422,186 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.route("/profile", methods=["GET", "POST"])
+@login_required
+def profile():
+    if request.method == "POST":
+        if not validate_csrf_token():
+            flash("Phiên hồ sơ đã hết hạn. Vui lòng thử lại.", "error")
+            return redirect(url_for("profile"))
+        gender = request.form.get("gender", "").strip()
+        birth_date = request.form.get("birth_date", "").strip()
+        hometown = request.form.get("hometown", "").strip()
+        user_type = request.form.get("user_type", "").strip()
+        if gender not in {"", "male", "female", "other"}:
+            flash("Giới tính không hợp lệ.", "error")
+            return redirect(url_for("profile"))
+        if birth_date:
+            try:
+                datetime.date.fromisoformat(birth_date)
+            except (TypeError, ValueError):
+                flash("Ngày sinh không hợp lệ.", "error")
+                return redirect(url_for("profile"))
+        if len(hometown) > 120:
+            flash("Quê quán tối đa 120 ký tự.", "error")
+            return redirect(url_for("profile"))
+        if user_type not in {"", "deaf", "family", "general"}:
+            flash("Thông tin đối tượng sử dụng không hợp lệ.", "error")
+            return redirect(url_for("profile"))
+        with get_db_connection() as connection:
+            connection.execute(
+                """
+                UPDATE users
+                SET gender = ?, birth_date = ?, hometown = ?, user_type = ?
+                WHERE id = ?
+                """,
+                (gender, birth_date, hometown, user_type, session["user_id"]),
+            )
+        flash("Đã lưu hồ sơ.", "success")
+        return redirect(url_for("profile"))
+
+    with get_db_connection() as connection:
+        user = connection.execute(
+            """
+            SELECT id, username, display_name, role, gender, birth_date, hometown, user_type
+            FROM users WHERE id = ?
+            """,
+            (session["user_id"],),
+        ).fetchone()
+    if user is None:
+        session.clear()
+        return redirect(url_for("login"))
+    return render_template(
+        "profile.html",
+        user=user,
+        csrf_token=csrf_token(),
+        active_page="profile",
+    )
+
+
+@app.get("/chatbot")
+@login_required
+def chatbot_page():
+    settings = get_system_settings()
+    with get_db_connection() as connection:
+        user = connection.execute(
+            "SELECT id, username, display_name, role FROM users WHERE id = ?",
+            (session["user_id"],),
+        ).fetchone()
+    if user is None:
+        session.clear()
+        return redirect(url_for("login"))
+    return render_template(
+        "chatbot.html",
+        user=user,
+        csrf_token=csrf_token(),
+        active_page="chatbot",
+        chatbot_configured=bool(settings.get("chatbot_api_key")),
+    )
+
+
+@app.post("/api/chatbot")
+@login_required
+@limiter.limit("20 per minute", methods=["POST"])
+def chatbot():
+    if not validate_csrf_token():
+        return jsonify(error="Phiên đã hết hạn. Vui lòng tải lại trang."), 400
+    if not request.is_json:
+        return jsonify(error="Yêu cầu không hợp lệ."), 400
+    payload = request.get_json(silent=True) or {}
+    message = str(payload.get("message", "")).strip()
+    if not message:
+        return jsonify(error="Hãy nhập nội dung cần hỏi."), 400
+    if len(message) > 2000:
+        return jsonify(error="Tin nhắn tối đa 2.000 ký tự."), 400
+    settings = get_system_settings()
+    api_key = settings.get("chatbot_api_key", "").strip()
+    api_url = settings.get("chatbot_api_url", "").strip()
+    model = settings.get("chatbot_model", "").strip()
+    if not api_key or not api_url or not model:
+        return jsonify(error="Chatbot chưa được quản trị viên cấu hình."), 503
+
+    is_gemini = "generativelanguage.googleapis.com" in api_url.lower()
+    if is_gemini:
+        gemini_url = api_url
+        if "{model}" in gemini_url:
+            gemini_url = gemini_url.replace("{model}", model)
+        if "/models/" not in gemini_url and model:
+            gemini_url = gemini_url.rstrip("/") + f"/models/{model}:generateContent"
+        parsed = urlsplit(gemini_url)
+        query = parse_qs(parsed.query)
+        if "key" not in query:
+            query["key"] = [api_key]
+            gemini_url = urlunsplit(
+                (parsed.scheme, parsed.netloc, parsed.path, urlencode(query, doseq=True), parsed.fragment)
+            )
+        request_payload = json.dumps({
+            "systemInstruction": {
+                "parts": [{"text": "Bạn là trợ lý hỗ trợ người dùng SignTalk bằng tiếng Việt. Trả lời ngắn gọn, hữu ích."}]
+            },
+            "contents": [{"role": "user", "parts": [{"text": message}]}],
+        }).encode("utf-8")
+        api_request = urllib.request.Request(
+            gemini_url,
+            data=request_payload,
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
+    else:
+        request_payload = json.dumps({
+            "model": model,
+            "messages": [
+                {"role": "system", "content": "Bạn là trợ lý hỗ trợ người dùng SignTalk bằng tiếng Việt. Trả lời ngắn gọn, hữu ích."},
+                {"role": "user", "content": message},
+            ],
+        }).encode("utf-8")
+        api_request = urllib.request.Request(
+            api_url,
+            data=request_payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+            method="POST",
+        )
+    try:
+        with urllib.request.urlopen(api_request, timeout=60) as api_response:
+            data = json.loads(api_response.read().decode("utf-8"))
+        if is_gemini:
+            answer = (
+                data.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])[0]
+                .get("text", "")
+            )
+        else:
+            answer = (
+                data.get("choices", [{}])[0]
+                .get("message", {})
+                .get("content", "")
+            )
+        if not answer:
+            return jsonify(error="Dịch vụ chatbot không trả lời được."), 502
+        return jsonify(answer=answer)
+    except urllib.error.HTTPError as error:
+        try:
+            detail = json.loads(error.read().decode("utf-8"))
+            api_message = detail.get("error", {}).get("message", "")
+        except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+            api_message = ""
+        provider_hint = "Gemini" if is_gemini else "API"
+        if api_message:
+            return jsonify(error=f"{provider_hint} từ chối yêu cầu: {api_message[:300]}"), 502
+        return jsonify(error=f"{provider_hint} từ chối yêu cầu (HTTP {error.code}). Kiểm tra key, model và quyền API."), 502
+    except TimeoutError:
+        return jsonify(error="Dịch vụ chatbot phản hồi quá lâu (timeout). Hãy thử lại hoặc đổi model/endpoint."), 504
+    except urllib.error.URLError as error:
+        reason = getattr(error, "reason", error)
+        return jsonify(error=f"Không thể kết nối dịch vụ chatbot ({reason}). Hãy kiểm tra mạng, DNS/TLS và endpoint API."), 502
+    except (json.JSONDecodeError, IndexError, AttributeError, KeyError):
+        return jsonify(error="Dịch vụ chatbot trả dữ liệu không đúng định dạng."), 502
+
+
 @app.get("/audio/<path:filename>")
 @login_required
 def audio_file(filename):
@@ -1335,6 +1612,28 @@ def audio_file(filename):
 @login_required
 def sample_video(filename):
     return send_from_directory(VIDEO_SAMPLE_DIRECTORY, filename, conditional=True)
+
+
+@app.get("/sample-video-posters/<path:filename>")
+@login_required
+def sample_video_poster(filename):
+    video_path = (VIDEO_SAMPLE_DIRECTORY / filename).resolve()
+    try:
+        video_path.relative_to(VIDEO_SAMPLE_DIRECTORY.resolve())
+    except ValueError:
+        return "Không tìm thấy poster.", 404
+    if not video_path.is_file():
+        return "Không tìm thấy video.", 404
+
+    capture = cv2.VideoCapture(str(video_path))
+    success, frame = capture.read()
+    capture.release()
+    if not success or frame is None:
+        return "Không thể tạo poster.", 404
+    encoded, image = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    if not encoded:
+        return "Không thể tạo poster.", 500
+    return Response(image.tobytes(), mimetype="image/jpeg")
 
 
 @app.post("/api/translate")
@@ -1541,7 +1840,7 @@ def track_page_visits(response):
         and response.status_code == 200
         and request.endpoint in TRACKED_PAGE_ENDPOINTS
     ):
-        record_page_visit()
+        record_page_visit(request.endpoint)
     return response
 
 

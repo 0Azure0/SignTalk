@@ -28,12 +28,18 @@
     <div id="record-panel" class="share-panel">
       <div class="record-stage">
         <video id="record-preview" class="share-video" autoplay muted playsinline></video>
+        <div class="share-camera-placeholder" id="share-camera-placeholder">
+          <div class="share-camera-placeholder-icon" aria-hidden="true">▣</div>
+          <strong>Sẵn sàng kết nối camera</strong>
+          <span>Cho phép truy cập camera để quay video đóng góp</span>
+        </div>
         <div id="countdown-overlay" class="countdown-overlay" aria-live="assertive" hidden></div>
         <div id="record-timer" class="record-timer" hidden><span></span><strong>00:00</strong></div>
       </div>
       <video id="record-result" class="share-video" controls hidden></video>
       <div class="share-actions">
-        <button type="button" id="camera-button" class="text-button">Bật camera</button>
+        <button type="button" id="camera-button" class="primary-button share-camera-start"><span aria-hidden="true">▣</span> Bật camera</button>
+        <button type="button" id="camera-stop" class="camera-stop-button" hidden>■ Tắt camera</button>
         <button type="button" id="start-record" class="form-submit" disabled>Bắt đầu quay</button>
         <button type="button" id="stop-record" class="form-submit danger-button" disabled>Kết thúc quay</button>
         <button type="button" id="retry-record" class="text-button" hidden>Quay lại</button>
@@ -73,7 +79,32 @@
   tabs.forEach(tab=>tab.addEventListener('click',()=>{tabs.forEach(t=>t.classList.remove('active'));tab.classList.add('active');recordPanel.hidden=tab.dataset.tab!=='record';uploadPanel.hidden=tab.dataset.tab!=='upload';}));
   let stream, recorder, chunks=[], recordedBlob=null, timerInterval=null, countdownTimeout=null;
   const preview=document.getElementById('record-preview'), result=document.getElementById('record-result'), start=document.getElementById('start-record'), stop=document.getElementById('stop-record'), retry=document.getElementById('retry-record'), status=document.getElementById('camera-status'), countdown=document.getElementById('countdown-overlay'), timer=document.getElementById('record-timer'), timerText=timer.querySelector('strong');
-  document.getElementById('camera-button').addEventListener('click',async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});preview.srcObject=stream;start.disabled=false;status.textContent='Camera đã sẵn sàng.';}catch(error){status.textContent='Không thể truy cập camera: '+error.message;}});
+  const cameraButton=document.getElementById('camera-button'), cameraStop=document.getElementById('camera-stop'), cameraPlaceholder=document.getElementById('share-camera-placeholder');
+  cameraButton.addEventListener('click',async()=>{
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+      preview.srcObject=stream;
+      await preview.play();
+      cameraPlaceholder.hidden=true;
+      cameraButton.hidden=true;
+      cameraStop.hidden=false;
+      start.disabled=false;
+      status.textContent='Camera đã sẵn sàng.';
+    }catch(error){status.textContent='Không thể truy cập camera: '+error.message;}
+  });
+  cameraStop.addEventListener('click',()=>{
+    if(recorder && recorder.state!=='inactive') recorder.stop();
+    stop.disabled=true;
+    if(stream) stream.getTracks().forEach(track=>track.stop());
+    stream=null;
+    preview.srcObject=null;
+    preview.hidden=false;
+    cameraPlaceholder.hidden=false;
+    cameraButton.hidden=false;
+    cameraStop.hidden=true;
+    start.disabled=true;
+    status.textContent='Camera đã tắt.';
+  });
 
   function formatElapsed(seconds){
     const minutes=Math.floor(seconds/60).toString().padStart(2,'0');

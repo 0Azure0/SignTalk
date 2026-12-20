@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Hồ sơ người dùng — SignTalk{% endblock %}
+{% block breadcrumb_title %}Hồ sơ người dùng{% endblock %}
+
+{% block page_heading %}
+<section class="page-heading">
+  <div>
+    <div class="eyebrow"><span class="eyebrow-line"></span> TÀI KHOẢN</div>
+    <h1>Hồ sơ <span>của tôi.</span></h1>
+  </div>
+</section>
+{% endblock %}
+
+{% block content %}
+<div class="profile-layout">
+  <aside class="profile-summary">
+    <div class="profile-summary-avatar">{{ user.display_name[:2]|upper }}</div>
+    <strong>{{ user.display_name }}</strong>
+    <span>@{{ user.username }}</span>
+    <p>Tên đăng nhập là thông tin bắt buộc. Các mục còn lại có thể để trống.</p>
+  </aside>
+  <form class="content-panel profile-form" method="post">
+    <div class="profile-form-heading">
+      <span class="section-kicker">THÔNG TIN CÁ NHÂN</span>
+      <h2>Chỉnh sửa hồ sơ</h2>
+    </div>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="profile-field profile-field-full">
+      <label for="profile-username">Tên đăng nhập</label>
+      <input id="profile-username" type="text" value="{{ user.username }}" disabled>
+    </div>
+    <div class="profile-field-grid">
+      <div class="profile-field">
+        <label for="profile-gender">Giới tính</label>
+        <select id="profile-gender" name="gender">
+          <option value="">Không chọn</option>
+          <option value="male" {{ 'selected' if user.gender == 'male' else '' }}>Nam</option>
+          <option value="female" {{ 'selected' if user.gender == 'female' else '' }}>Nữ</option>
+          <option value="other" {{ 'selected' if user.gender == 'other' else '' }}>Khác</option>
+        </select>
+      </div>
+      <div class="profile-field">
+        <label for="profile-birth-date">Ngày tháng năm sinh</label>
+        <input id="profile-birth-date" name="birth_date" type="date" value="{{ user.birth_date }}">
+      </div>
+    </div>
+    <div class="profile-field profile-field-full">
+      <label for="profile-hometown">Quê quán</label>
+      <input id="profile-hometown" name="hometown" type="text" maxlength="120" value="{{ user.hometown }}" placeholder="Tỉnh/thành hoặc địa phương">
+    </div>
+    <div class="profile-field profile-field-full">
+      <label for="profile-user-type">Bạn là</label>
+      <select id="profile-user-type" name="user_type">
+        <option value="">Không chọn</option>
+        <option value="deaf" {{ 'selected' if user.user_type == 'deaf' else '' }}>Người khiếm thính</option>
+        <option value="family" {{ 'selected' if user.user_type == 'family' else '' }}>Người thân người khiếm thính</option>
+        <option value="general" {{ 'selected' if user.user_type == 'general' else '' }}>Người dùng khác</option>
+      </select>
+    </div>
+    <div class="profile-actions">
+      <button class="form-submit" type="submit">Lưu hồ sơ</button>
+    </div>
+  </form>
+  <form class="profile-logout" action="{{ url_for('logout') }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="text-button" type="submit">Đăng xuất</button>
+  </form>
+</div>
+{% endblock %}

@@ -29,24 +29,7 @@
         <a class="nav-item {{ 'active' if active_page == 'admin-videos' else '' }}" href="{{ url_for('admin_videos') }}"><span class="nav-icon">▣</span> Quản lý video đóng góp</a>
         {% endif %}
       </nav>
-      {% block sidebar_promo %}
-      <div class="sidebar-promo">
-        <span class="sidebar-promo-icon" aria-hidden="true">✋</span>
-        <strong>Luyện ký hiệu mỗi ngày</strong>
-        <p>Tham khảo các video mẫu để học cách thực hiện từng ký hiệu.</p>
-        <a href="{{ url_for('guide') }}">Xem video mẫu <span aria-hidden="true">→</span></a>
-      </div>
-      {% endblock %}
-      <div class="sidebar-bottom">
-        <div class="profile">
-          <div class="avatar">{{ user.display_name[:2]|upper }}</div>
-          <div class="profile-copy"><strong>{{ user.display_name }}</strong><span>@{{ user.username }}</span></div>
-          <form action="{{ url_for('logout') }}" method="post">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button class="logout-button" type="submit" aria-label="Đăng xuất" title="Đăng xuất">↗</button>
-          </form>
-        </div>
-      </div>
+      <a class="nav-item sidebar-chatbot-link {{ 'active' if active_page == 'chatbot' else '' }}" href="{{ url_for('chatbot_page') }}"><span class="nav-icon robot-icon" aria-hidden="true">🤖</span> Chatbot hỗ trợ</a>
     </aside>
 
     <main
@@ -58,7 +41,7 @@
         <div class="topbar-right">
           <span class="system-status"><i></i> {% block topbar_status %}Hệ thống sẵn sàng{% endblock %}</span>
           <span class="topbar-divider"></span>
-          <div class="mini-avatar" aria-hidden="true">{{ user.display_name[:2]|upper }}</div>
+          <a class="mini-avatar" href="{{ url_for('profile') }}" title="Hồ sơ người dùng" aria-label="Hồ sơ người dùng">{{ user.display_name[:2]|upper }}</a>
         </div>
       </header>
 

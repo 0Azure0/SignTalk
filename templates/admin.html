@@ -38,6 +38,32 @@
 </section>
 <p class="admin-stats-note">Tính số lần tải thành công các trang chính; không tính trang quản trị, API hoặc tệp tĩnh. Hệ thống không lưu địa chỉ IP.</p>
 
+<section class="content-panel admin-users">
+  <span class="section-kicker">TÀI KHOẢN ĐĂNG KÝ</span>
+  <h2>{{ registered_users|length }} người dùng</h2>
+  <p class="panel-copy">Chỉ danh sách tên đăng nhập (không gồm quản trị viên).</p>
+  <div class="admin-user-table-wrap">
+    <table class="admin-user-table">
+      <thead>
+        <tr><th>#</th><th>Tên đăng nhập</th></tr>
+      </thead>
+      <tbody>
+        {% for account in registered_users %}
+        <tr><td>{{ loop.index }}</td><td>@{{ account.username }}</td></tr>
+        {% else %}
+        <tr><td colspan="2">Chưa có người dùng.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-copy">
+    Người khiếm thính: {{ user_type_stats.deaf or 0 }} ·
+    Người thân: {{ user_type_stats.family or 0 }} ·
+    Người dùng khác: {{ user_type_stats.general or 0 }} ·
+    Chưa chọn: {{ user_type_stats.unspecified or 0 }}
+  </p>
+</section>
+
 <form class="content-panel admin-form" method="post" action="{{ url_for('admin') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <span class="section-kicker">CẤU HÌNH DÙNG CHUNG</span>
@@ -57,6 +83,15 @@
   <input id="vietqr-account-no" name="vietqr_account_no" type="text" inputmode="numeric" maxlength="30" value="{{ settings.vietqr_account_no }}" autocomplete="off">
   <label class="form-label" for="vietqr-account-name">Tên chủ tài khoản</label>
   <input id="vietqr-account-name" name="vietqr_account_name" type="text" maxlength="100" value="{{ settings.vietqr_account_name }}" autocomplete="off">
+
+  <h2 class="admin-section-heading">Chatbot hỗ trợ</h2>
+  <p class="panel-copy">API key được lưu trên máy chủ. Với Gemini, nhập endpoint dạng https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent và tên model Gemini; hệ thống sẽ tự gửi định dạng Gemini.</p>
+  <label class="form-label" for="chatbot-api-key">API key</label>
+  <input id="chatbot-api-key" name="chatbot_api_key" type="password" value="{{ settings.chatbot_api_key }}" autocomplete="off">
+  <label class="form-label" for="chatbot-api-url">API endpoint</label>
+  <input id="chatbot-api-url" name="chatbot_api_url" type="text" value="{{ settings.chatbot_api_url }}" autocomplete="off" placeholder="https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent">
+  <label class="form-label" for="chatbot-model">Model</label>
+  <input id="chatbot-model" name="chatbot_model" type="text" value="{{ settings.chatbot_model }}" autocomplete="off" placeholder="gemini-2.0-flash">
   <button class="form-submit" type="submit">Lưu cấu hình</button>
 </form>
 {% endblock %}

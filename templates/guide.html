@@ -80,7 +80,7 @@
         <span class="sample-count">{{ item.videos|length }} clip</span>
       </div>
       {% if item.videos %}
-      <video class="sample-player" controls muted preload="none" playsinline src="{{ item.videos[0].url }}">
+      <video class="sample-player" controls muted preload="metadata" playsinline src="{{ item.videos[0].url }}" poster="{{ item.videos[0].poster_url }}">
         Trình duyệt không hỗ trợ phát video.
       </video>
       {% if item.videos|length > 1 %}
@@ -88,7 +88,7 @@
         <span>Chọn video mẫu</span>
         <select class="sample-video-select" aria-label="Chọn video mẫu cho {{ item.label }}">
           {% for video in item.videos %}
-          <option value="{{ video.url }}">Mẫu {{ "%02d"|format(loop.index) }}</option>
+          <option value="{{ video.url }}" data-poster="{{ video.poster_url }}">Mẫu {{ "%02d"|format(loop.index) }}</option>
           {% endfor %}
         </select>
       </label>
