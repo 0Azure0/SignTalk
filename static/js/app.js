@@ -683,9 +683,12 @@ function consumeFrame(result) {
 async function analyzeFrame() {
   if (
     !cameraStream ||
-    isSendingFrame ||
-    video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
+    isSendingFrame
   ) return;
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    analysisTimer = window.setTimeout(analyzeFrame, FRAME_CAPTURE_DELAY_MS);
+    return;
+  }
   isSendingFrame = true;
   const MAX_CAPTURE_WIDTH = 640;
   const MAX_CAPTURE_HEIGHT = 480;
@@ -859,10 +862,9 @@ async function switchCamera() {
             device.deviceId && device.deviceId !== currentDeviceId,
         )
       : [];
-    const targetCamera =
-      alternateCameras.find((device) =>
-        targetLabelPattern.test(device.label),
-      ) || alternateCameras[0];
+    const targetCamera = alternateCameras.find((device) =>
+      targetLabelPattern.test(device.label),
+    );
 
     if (cameraStream !== activeStream) return;
 
@@ -911,6 +913,11 @@ async function switchCamera() {
     cameraFacingMode = getCameraFacingMode(nextStream, nextFacingMode);
     video.classList.toggle("is-mirrored", cameraFacingMode === "user");
     resetGesture();
+    if (cameraFacingMode === "environment") {
+      document.getElementById("camera-tip").innerHTML =
+        "<span>✧</span> Camera sau: đặt tay cách camera 0.5–1 m, giữ đủ sáng và tránh vật/âm mờ ở nền.";
+      showToast("Camera sau đã bật. Đặt tay rõ trong khung; độ chính xác phụ thuộc dữ liệu mẫu và góc quay.");
+    }
   } catch (error) {
     if (nextStream) nextStream.getTracks().forEach((track) => track.stop());
     if (cameraStream === activeStream) {
