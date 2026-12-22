@@ -4,6 +4,7 @@ import secrets
 import shutil
 import sqlite3
 import time
+import hashlib
 import unicodedata
 import uuid
 import datetime
@@ -1670,6 +1671,18 @@ def sample_video_poster(filename):
     if not video_path.is_file():
         return "Không tìm thấy video.", 404
 
+    poster_directory = (BASE_DIR / "data" / "video_posters").resolve()
+    poster_directory.mkdir(parents=True, exist_ok=True)
+    poster_path = poster_directory / (
+        hashlib.sha256(filename.encode("utf-8")).hexdigest() + ".jpg"
+    )
+    if poster_path.is_file():
+        try:
+            if poster_path.stat().st_mtime >= video_path.stat().st_mtime:
+                return send_from_directory(poster_directory, poster_path.name, conditional=True)
+        except OSError:
+            pass
+
     capture = cv2.VideoCapture(str(video_path))
     success, frame = capture.read()
     capture.release()
@@ -1678,6 +1691,10 @@ def sample_video_poster(filename):
     encoded, image = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
     if not encoded:
         return "Không thể tạo poster.", 500
+    try:
+        poster_path.write_bytes(image.tobytes())
+    except OSError:
+        pass
     return Response(image.tobytes(), mimetype="image/jpeg")
 
 

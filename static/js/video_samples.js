@@ -33,6 +33,7 @@ for (const card of sampleCards) {
 
   player.muted = true;
   player.volume = 0;
+  player.preload = "none";
   player.addEventListener("volumechange", () => {
     if (!player.muted || player.volume !== 0) {
       player.muted = true;
@@ -44,11 +45,54 @@ for (const card of sampleCards) {
   videoSelect.addEventListener("change", () => {
     player.pause();
     const selectedOption = videoSelect.options[videoSelect.selectedIndex];
-    player.src = videoSelect.value;
+    player.dataset.src = videoSelect.value;
     player.poster = selectedOption.dataset.poster || "";
-    player.load();
+    player.removeAttribute("src");
+    player.preload = "none";
   });
 }
+
+function activateVisiblePlayers() {
+  for (const card of sortedCards) {
+    const player = card.querySelector(".sample-player");
+    if (!player) continue;
+    if (card.hidden) {
+      if (player.src) {
+        player.pause();
+        player.removeAttribute("src");
+        player.load();
+      }
+      continue;
+    }
+    if (player.src) continue;
+    const source = player.dataset.src;
+    if (!source) continue;
+    window.requestIdleCallback
+      ? window.requestIdleCallback(() => {
+          if (!player.isConnected || card.hidden) return;
+          player.src = source;
+        }, {timeout: 800})
+      : window.setTimeout(() => {
+          if (!player.isConnected || card.hidden) return;
+          player.src = source;
+        }, 0);
+  }
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const player = event.target.closest?.(".sample-player");
+  if (!player || player.src) return;
+  player.src = player.dataset.src;
+  player.load();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (!["Enter", " "].includes(event.key)) return;
+  const player = event.target.closest?.(".sample-player");
+  if (!player || player.src) return;
+  player.src = player.dataset.src;
+  player.load();
+});
 
 function filterSampleCards() {
   const query = searchInput.value.trim().toLocaleLowerCase("vi");
@@ -68,6 +112,7 @@ function filterSampleCards() {
   });
   renderPagination(pageCount, visibleCount);
   if (noResults) noResults.hidden = visibleCount > 0;
+  activateVisiblePlayers();
 }
 
 function renderPagination(pageCount, visibleCount) {
@@ -108,8 +153,12 @@ function renderPagination(pageCount, visibleCount) {
   pager.append(next);
 }
 
+let searchTimer = null;
 searchInput.addEventListener("input", () => {
-  currentPage = 1;
-  filterSampleCards();
+  window.clearTimeout(searchTimer);
+  searchTimer = window.setTimeout(() => {
+    currentPage = 1;
+    filterSampleCards();
+  }, 120);
 });
 filterSampleCards();
