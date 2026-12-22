@@ -669,6 +669,7 @@ initialize_database()
 
 mp_face_detection = mp.solutions.face_detection
 mp_hands = mp.solutions.hands
+mp_face_mesh = mp.solutions.face_mesh
 expression_handler = ExpressionHandler()
 model = ASLClassificationModel.load_model(str(BASE_DIR / "models" / MODEL_NAME))
 temporal_model = None
@@ -681,6 +682,12 @@ else:
     )
 face_detection = mp_face_detection.FaceDetection(
     model_selection=0,
+    min_detection_confidence=MODEL_CONFIDENCE,
+)
+face_mesh = mp_face_mesh.FaceMesh(
+    static_image_mode=True,
+    max_num_faces=1,
+    refine_landmarks=False,
     min_detection_confidence=MODEL_CONFIDENCE,
 )
 hands = mp_hands.Hands(
@@ -1767,19 +1774,40 @@ def predict():
     try:
         with inference_lock:
             face_results = face_detection.process(rgb_image)
+            face_mesh_results = face_mesh.process(rgb_image)
             hand_results = hands.process(rgb_image)
-            face_detected = bool(face_results.detections)
+            face_landmarks = (
+                np.array(
+                    [
+                        [landmark.x, landmark.y]
+                        for landmark in face_mesh_results.multi_face_landmarks[0].landmark
+                    ],
+                    dtype=np.float32,
+                ).flatten()
+                if face_mesh_results.multi_face_landmarks
+                else None
+            )
+            face_detected = bool(
+                face_mesh_results.multi_face_landmarks or face_results.detections
+            )
             face_center = (
                 extract_face_result(face_results).tolist()
                 if face_detected
                 else None
             )
+            if face_landmarks is not None and (
+                face_center is None or not face_results.detections
+            ):
+                face_center = face_landmarks.reshape(-1, 2).mean(axis=0).tolist()
             if not hand_results.multi_hand_landmarks:
                 return jsonify(
                     label=None,
                     display_label="Đưa tay vào khung hình",
                     face_detected=face_detected,
                     face_center=face_center,
+                    face_landmarks=(
+                        face_landmarks.tolist() if face_landmarks is not None else None
+                    ),
                     hands_detected=False,
                     hand_landmarks=None,
                 )
@@ -1807,6 +1835,7 @@ def predict():
         ),
         face_detected=face_detected,
         face_center=face_center,
+        face_landmarks=face_landmarks.tolist() if face_landmarks is not None else None,
         hands_detected=bool(hand_results.multi_hand_landmarks),
         hand_landmarks=hand_landmarks.tolist(),
         sequence_features=(

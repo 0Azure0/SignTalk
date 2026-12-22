@@ -54,6 +54,214 @@ let translationRequestId = 0;
 let mobileOverlayLabel = "";
 let mobileOverlayCandidates = [];
 
+const detectionHaloCanvas = document.getElementById("detection-halo");
+let haloEnabled = true;
+const settingsPrefix = "signtalk:settings:";
+const accountUserId = studio.closest("[data-user-id]")?.dataset.userId || "";
+
+function readAccountSetting(key, fallback) {
+  try {
+    const value = localStorage.getItem(`${settingsPrefix}${accountUserId}:${key}`);
+    return value === null ? fallback : value === "true";
+  } catch (error) {
+    return fallback;
+  }
+}
+
+function applyAccountSettings() {
+  haloEnabled = readAccountSetting("halo", true);
+  setSpeechEnabled(readAccountSetting("speech", false), false);
+  const sentenceEnabled = readAccountSetting("sentence", false);
+  const sentencePanel = document.getElementById("sentence-panel");
+  if (sentencePanel) sentencePanel.hidden = !sentenceEnabled;
+  if (!haloEnabled) clearDetectionHalo();
+}
+
+window.addEventListener("signtalk-settings-change", (event) => {
+  const { key, value } = event.detail || {};
+  if (key === "speech") setSpeechEnabled(value, true);
+  if (key === "sentence") {
+    const sentencePanel = document.getElementById("sentence-panel");
+    if (sentencePanel) sentencePanel.hidden = !value;
+  }
+  if (key === "halo") {
+    haloEnabled = value;
+    if (!haloEnabled) clearDetectionHalo();
+  }
+});
+
+function clearDetectionHalo() {
+  if (!detectionHaloCanvas) return;
+  const context = detectionHaloCanvas.getContext("2d");
+  context.clearRect(0, 0, detectionHaloCanvas.width, detectionHaloCanvas.height);
+}
+
+function drawDetectionHalo(result) {
+  if (!detectionHaloCanvas || !haloEnabled || !video.videoWidth || !video.videoHeight) {
+    clearDetectionHalo();
+    return;
+  }
+  const stage = document.getElementById("camera-stage");
+  if (!stage) return;
+  const bounds = stage.getBoundingClientRect();
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.max(1, bounds.width);
+  const height = Math.max(1, bounds.height);
+  if (
+    detectionHaloCanvas.width !== Math.round(width * pixelRatio) ||
+    detectionHaloCanvas.height !== Math.round(height * pixelRatio)
+  ) {
+    detectionHaloCanvas.width = Math.round(width * pixelRatio);
+    detectionHaloCanvas.height = Math.round(height * pixelRatio);
+  }
+  const context = detectionHaloCanvas.getContext("2d");
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  context.clearRect(0, 0, width, height);
+
+  const scale = Math.max(width / video.videoWidth, height / video.videoHeight);
+  const renderedWidth = video.videoWidth * scale;
+  const renderedHeight = video.videoHeight * scale;
+  const offsetX = (width - renderedWidth) / 2;
+  const offsetY = (height - renderedHeight) / 2;
+  const mirrored = cameraFacingMode === "user";
+  const mapPoint = (x, y) => {
+    let screenX = offsetX + x * renderedWidth;
+    if (mirrored) screenX = width - screenX;
+    return [screenX, offsetY + y * renderedHeight];
+  };
+  context.save();
+  context.strokeStyle = "rgba(93, 222, 255, .72)";
+  context.fillStyle = "rgba(184, 244, 255, .72)";
+  context.lineWidth = 0.55;
+  context.shadowColor = "rgba(73, 205, 255, .55)";
+  context.shadowBlur = 3;
+
+  if (Array.isArray(result.face_landmarks) && result.face_landmarks.length >= 936) {
+    const facePoints = [];
+    for (let i = 0; i < 468; i += 1) {
+      facePoints.push(mapPoint(
+        result.face_landmarks[i * 2],
+        result.face_landmarks[i * 2 + 1],
+      ));
+    }
+
+    const edges = new Set();
+    for (let i = 0; i < facePoints.length; i += 1) {
+      const candidates = [];
+      for (let j = 0; j < facePoints.length; j += 1) {
+        if (i === j) continue;
+        const distance = (facePoints[i][0] - facePoints[j][0]) ** 2
+          + (facePoints[i][1] - facePoints[j][1]) ** 2;
+        candidates.push([distance, j]);
+      }
+      candidates.sort((a, b) => a[0] - b[0]);
+      for (const [, j] of candidates.slice(0, 2)) {
+        const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+        edges.add(key);
+      }
+    }
+    context.beginPath();
+    for (const edge of edges) {
+      const [i, j] = edge.split("-").map(Number);
+      context.moveTo(facePoints[i][0], facePoints[i][1]);
+      context.lineTo(facePoints[j][0], facePoints[j][1]);
+    }
+    context.stroke();
+
+    context.fillStyle = "rgba(210, 248, 255, .72)";
+    for (const [x, y] of facePoints) {
+      context.beginPath();
+      context.arc(x, y, 0.65, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+  context.restore();
+
+  if (result.hands_detected && Array.isArray(result.hand_landmarks)) {
+    const handConnections = [
+      [0, 1, 2, 3, 4],
+      [0, 5, 6, 7, 8],
+      [5, 9, 13, 17],
+      [9, 10, 11, 12],
+      [13, 14, 15, 16],
+      [17, 18, 19, 20],
+      [0, 17],
+    ];
+    for (const start of [0, 42]) {
+      const points = [];
+      for (let index = start; index < start + 42; index += 2) {
+        const x = result.hand_landmarks[index];
+        const y = result.hand_landmarks[index + 1];
+        if (
+          typeof x === "number" &&
+          typeof y === "number" &&
+          (Math.abs(x) > 1e-6 || Math.abs(y) > 1e-6)
+        ) {
+          points.push(mapPoint(x, y));
+        }
+      }
+      if (!points.length) continue;
+      const handPoints = [];
+      for (let offset = 0; offset < 21; offset += 1) {
+        const x = result.hand_landmarks[start + offset * 2];
+        const y = result.hand_landmarks[start + offset * 2 + 1];
+        handPoints.push(
+          typeof x === "number" && typeof y === "number" &&
+          (Math.abs(x) > 1e-6 || Math.abs(y) > 1e-6)
+            ? mapPoint(x, y)
+            : null,
+        );
+      }
+
+      context.save();
+      context.strokeStyle = "rgba(96, 229, 255, .95)";
+      context.fillStyle = "rgba(210, 249, 255, .96)";
+      context.lineWidth = 1.7;
+      context.shadowColor = "rgba(50, 210, 255, .9)";
+      context.shadowBlur = 8;
+      context.beginPath();
+      for (const chain of handConnections) {
+        for (let i = 0; i < chain.length - 1; i += 1) {
+          const from = handPoints[chain[i]];
+          const to = handPoints[chain[i + 1]];
+          if (!from || !to) continue;
+          context.moveTo(from[0], from[1]);
+          context.lineTo(to[0], to[1]);
+        }
+      }
+      context.stroke();
+      context.shadowBlur = 5;
+      for (const point of handPoints) {
+        if (!point) continue;
+        context.beginPath();
+        context.arc(point[0], point[1], 3.1, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+      }
+      context.restore();
+    }
+  }
+
+  context.save();
+  context.strokeStyle = "rgba(93, 222, 255, .78)";
+  context.lineWidth = 1.1;
+  const inset = 18;
+  const corners = [
+    [inset, inset, 1, 1],
+    [width - inset, inset, -1, 1],
+    [inset, height - inset, 1, -1],
+    [width - inset, height - inset, -1, -1],
+  ];
+  for (const [x, y, sx, sy] of corners) {
+    context.beginPath();
+    context.moveTo(x + sx * 32, y);
+    context.lineTo(x, y);
+    context.lineTo(x, y + sy * 32);
+    context.stroke();
+  }
+  context.restore();
+}
+
 function isLikelyMobileDevice() {
   const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
   const mobileUserAgent =
@@ -624,6 +832,7 @@ function finishGesture(message) {
 
 function consumeFrame(result) {
   const now = performance.now();
+  drawDetectionHalo(result);
   document.getElementById("face-status").textContent =
     result.face_detected ? "Đã phát hiện" : "Chưa phát hiện";
   document.getElementById("hands-status").textContent =
@@ -1048,6 +1257,7 @@ function stopCamera() {
   document.getElementById("analysis-status").textContent = "Chưa bắt đầu";
   document.getElementById("face-status").textContent = "—";
   document.getElementById("hands-status").textContent = "—";
+  clearDetectionHalo();
   scanPhase = "scanning";
   updateMobileRecognitionOverlay("");
 }
@@ -1077,4 +1287,5 @@ translateSentenceButton.addEventListener("click", translateSentence);
 clearSentenceButton.addEventListener("click", clearSentence);
 window.addEventListener("pagehide", stopCamera);
 initializeSpeechToggle();
+applyAccountSettings();
 renderSentenceSigns();

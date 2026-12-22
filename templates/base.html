@@ -12,7 +12,7 @@
   {% block head_extra %}{% endblock %}
 </head>
 <body>
-  <div class="app-shell">
+  <div class="app-shell" data-user-id="{{ user.id }}">
     <aside class="sidebar">
       <a class="brand" href="{{ url_for('index') }}" aria-label="SignTalk trang chủ">
         <span class="brand-mark" aria-hidden="true">S</span>
@@ -47,7 +47,13 @@
         <div class="topbar-right">
           <span class="system-status"><i></i> {% block topbar_status %}Hệ thống sẵn sàng{% endblock %}</span>
           <span class="topbar-divider"></span>
-          <a class="mini-avatar" href="{{ url_for('profile') }}" title="Hồ sơ người dùng" aria-label="Hồ sơ người dùng">{{ user.display_name[:2]|upper }}</a>
+          <div class="account-menu">
+            <button class="mini-avatar" id="account-menu-button" type="button" title="Tài khoản" aria-label="Tài khoản" aria-haspopup="menu" aria-expanded="false">{{ user.display_name[:2]|upper }}</button>
+            <div class="account-menu-popover" id="account-menu-popover" role="menu" hidden>
+              <a href="{{ url_for('profile') }}" role="menuitem"><span>◉</span> Profile</a>
+              <button id="open-settings" type="button" role="menuitem"><span>⚙</span> Cài đặt</button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -73,7 +79,34 @@
       </footer>
     </main>
   </div>
+  <div class="settings-modal" id="settings-modal" hidden>
+    <div class="settings-backdrop" data-close-settings></div>
+    <section class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <header>
+        <div>
+          <span class="section-kicker">Tùy chỉnh</span>
+          <h2 id="settings-title">Cài đặt</h2>
+        </div>
+        <button class="settings-close" type="button" data-close-settings aria-label="Đóng">×</button>
+      </header>
+      <div class="settings-options">
+        <label class="settings-row">
+          <span><strong>Phát âm thanh</strong><small>Đọc kết quả nhận diện</small></span>
+          <input id="setting-speech" type="checkbox">
+        </label>
+        <label class="settings-row">
+          <span><strong>Dịch thành câu</strong><small>Hiện ô ghép ký hiệu thành câu</small></span>
+          <input id="setting-sentence" type="checkbox">
+        </label>
+        <label class="settings-row">
+          <span><strong>Hiệu ứng nhận diện</strong><small>Hào quang quanh mặt và tay</small></span>
+          <input id="setting-halo" type="checkbox">
+        </label>
+      </div>
+    </section>
+  </div>
   {% block body_extra %}{% endblock %}
   {% block scripts %}{% endblock %}
+  <script src="{{ url_for('static', filename='js/account_settings.js') }}" defer></script>
 </body>
 </html>

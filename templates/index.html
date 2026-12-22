@@ -47,6 +47,7 @@
     <div class="camera-stage" id="camera-stage">
       <video id="camera-video" autoplay playsinline muted></video>
       <canvas id="capture-canvas" hidden></canvas>
+      <canvas id="detection-halo" aria-hidden="true"></canvas>
       <div class="mobile-recognition-result" id="mobile-recognition-result" aria-live="polite" hidden>
         <span>KẾT QUẢ NHẬN DIỆN</span>
         <strong id="mobile-result-word">Sẵn sàng</strong>
@@ -112,7 +113,7 @@
   </article>
 </section>
 
-<section class="content-panel sentence-panel" aria-labelledby="sentence-title">
+<section class="content-panel sentence-panel" id="sentence-panel" aria-labelledby="sentence-title">
   <div class="panel-heading">
     <div>
       <span class="section-kicker">03 / DỊCH CÂU</span>
