@@ -53,6 +53,7 @@ Nếu chưa có `config.yml`, `bat/App/Start_SignTalk_Tunnel.bat` sẽ cho chọ
 
 Camera chỉ hoạt động khi được mở trong ngữ cảnh an toàn (localhost hoặc HTTPS). Khung hình được xử lý bởi ứng dụng SignTalk đang chạy trên máy của bạn. Trên điện thoại, bấm **Đổi camera** khi camera đang bật để chuyển giữa camera trước và camera sau.
 Để MediaPipe bắt được tay ổn định, dùng ánh sáng đủ rõ, tránh ngược sáng và đưa bàn tay lại gần camera nhưng vẫn nằm trọn trong khung hình. Ứng dụng yêu cầu camera tối đa 1280×720 nếu thiết bị hỗ trợ; trình duyệt có thể chọn độ phân giải thấp hơn theo khả năng camera.
+Trên thiết bị cảm ứng, frame gửi lên máy chủ được giữ tối đa 960×720 với nén JPEG chất lượng cao hơn để giảm mất chi tiết do camera điện thoại; thiết bị không cảm ứng dùng khung tối đa 640×480.
 
 Khởi động bằng `bat/App/run.bat` để thiết lập admin. Lần đầu, BAT yêu cầu nhập username và mật khẩu (mật khẩu được nhập ẩn); mật khẩu được lưu dưới dạng băm trong `data/users.sqlite3`. Những lần sau, nhấn Enter để bỏ qua hoặc nhập mật khẩu mới hai lần để đổi. Sau đó, chọn **Đăng ký** để tạo tài khoản thường. Chỉ tài khoản admin mới được vào trang **Quản trị** để chọn model và cấu hình VietQR. Đặt `SIGNTALK_SECRET_KEY` thành một giá trị bí mật cố định nếu cần giữ phiên đăng nhập ổn định sau khi khởi động lại ứng dụng.
 

@@ -54,6 +54,13 @@ let translationRequestId = 0;
 let mobileOverlayLabel = "";
 let mobileOverlayCandidates = [];
 
+function isLikelyMobileDevice() {
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches;
+  const mobileUserAgent =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  return Boolean(coarsePointer || mobileUserAgent);
+}
+
 const MIN_GESTURE_MS = 1000;
 const END_AFTER_STILL_MS = 750;
 const END_AFTER_HAND_LOST_MS = 450;
@@ -722,8 +729,9 @@ async function analyzeFrame() {
     return;
   }
   isSendingFrame = true;
-  const MAX_CAPTURE_WIDTH = 640;
-  const MAX_CAPTURE_HEIGHT = 480;
+  const onMobileDevice = isLikelyMobileDevice();
+  const MAX_CAPTURE_WIDTH = onMobileDevice ? 960 : 640;
+  const MAX_CAPTURE_HEIGHT = onMobileDevice ? 720 : 480;
   const scale = Math.min(
     1,
     MAX_CAPTURE_WIDTH / video.videoWidth,
@@ -736,7 +744,10 @@ async function analyzeFrame() {
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
   try {
-    const frame = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.65));
+    const jpegQuality = onMobileDevice ? 0.82 : 0.72;
+    const frame = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", jpegQuality),
+    );
     if (!frame) throw new Error("Không thể tạo ảnh từ camera.");
     const response = await fetch("/api/predict", {
       method: "POST",
@@ -785,6 +796,7 @@ function getCameraConstraints(deviceId, facingMode) {
   const videoConstraints = {
     width: { ideal: 1280 },
     height: { ideal: 720 },
+    frameRate: { ideal: 30, max: 30 },
   };
   if (deviceId) {
     videoConstraints.deviceId = { exact: deviceId };
@@ -821,6 +833,7 @@ async function startCamera() {
         facingMode: { ideal: cameraFacingMode },
         width: { ideal: 1280 },
         height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 30 },
       },
     });
     cameraFacingMode = getCameraFacingMode(cameraStream, cameraFacingMode);
