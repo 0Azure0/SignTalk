@@ -19,17 +19,23 @@
         <span>sign<span class="brand-accent">talk</span></span>
       </a>
       <nav class="side-nav" aria-label="Điều hướng chính">
-        <a class="nav-item {{ 'active' if active_page == 'studio' else '' }}" href="{{ url_for('index') }}"><span class="nav-icon">◉</span> Studio nhận diện</a>
-        <a class="nav-item {{ 'active' if active_page == 'guide' else '' }}" href="{{ url_for('guide') }}"><span class="nav-icon">▤</span> Tra cứu từ vựng</a>
-        <a class="nav-item {{ 'active' if active_page == 'reviews' else '' }}" href="{{ url_for('reviews') }}"><span class="nav-icon">★</span> Đánh giá</a>
-        <a class="nav-item {{ 'active' if active_page == 'contribute' else '' }}" href="{{ url_for('contribute') }}"><span class="nav-icon">♡</span> Ủng hộ SignTalk</a>
-        <a class="nav-item {{ 'active' if active_page == 'share-signs' else '' }}" href="{{ url_for('share_signs') }}"><span class="nav-icon">⌁</span> Chia sẻ ký hiệu</a>
+        <a class="nav-item {{ 'active' if active_page == 'studio' else '' }}" href="{{ url_for('index') }}" title="Nhận diện"><span class="nav-icon">◉</span><span>Nhận diện</span></a>
+        <a class="nav-item {{ 'active' if active_page == 'guide' else '' }}" href="{{ url_for('guide') }}" title="Tra cứu"><span class="nav-icon">▤</span><span>Tra cứu</span></a>
+        <a class="nav-item {{ 'active' if active_page == 'news' else '' }}" href="{{ url_for('news') }}" title="Tin tức"><span class="nav-icon">◫</span><span>Tin tức</span></a>
+        <a class="nav-item {{ 'active' if active_page == 'reviews' else '' }}" href="{{ url_for('reviews') }}" title="Đánh giá"><span class="nav-icon">★</span><span>Đánh giá</span></a>
+        <a class="nav-item {{ 'active' if active_page == 'contribute' else '' }}" href="{{ url_for('contribute') }}" title="Ủng hộ"><span class="nav-icon">♡</span><span>Ủng hộ</span></a>
+        <a class="nav-item {{ 'active' if active_page == 'share-signs' else '' }}" href="{{ url_for('share_signs') }}" title="Chia sẻ"><span class="nav-icon">⌁</span><span>Chia sẻ</span></a>
         {% if user.role == 'admin' %}
-        <a class="nav-item {{ 'active' if active_page == 'admin' else '' }}" href="{{ url_for('admin') }}"><span class="nav-icon">⚙</span> Cấu hình hệ thống</a>
-        <a class="nav-item {{ 'active' if active_page == 'admin-videos' else '' }}" href="{{ url_for('admin_videos') }}"><span class="nav-icon">▣</span> Quản lý video đóng góp</a>
+        <a class="nav-item {{ 'active' if active_page == 'admin' else '' }}" href="{{ url_for('admin') }}" title="Quản trị"><span class="nav-icon">⚙</span><span>Quản trị</span></a>
+        <a class="nav-item {{ 'active' if active_page == 'admin-videos' else '' }}" href="{{ url_for('admin_videos') }}" title="Video"><span class="nav-icon">▣</span><span>Video</span></a>
         {% endif %}
       </nav>
-      <a class="nav-item sidebar-chatbot-link {{ 'active' if active_page == 'chatbot' else '' }}" href="{{ url_for('chatbot_page') }}"><span class="nav-icon robot-icon" aria-hidden="true">🤖</span> Chatbot hỗ trợ</a>
+      <a class="nav-item sidebar-chatbot-link {{ 'active' if active_page == 'chatbot' else '' }}" href="{{ url_for('chatbot_page') }}" title="Trợ lý">
+        <span class="nav-icon chatbot-nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"></rect><path d="M12 3v4M9 3h6M8 13h.01M16 13h.01M9 17h6"></path></svg>
+        </span>
+        <span>Trợ lý</span>
+      </a>
     </aside>
 
     <main
@@ -63,7 +69,7 @@
 
       <footer class="page-footer">
         <span>SignTalk <span class="footer-dot">•</span> Kết nối bằng sự thấu hiểu</span>
-        <span>{% block footer_right %}Được thiết kế để giao tiếp gần nhau hơn <span class="footer-heart">♥</span>{% endblock %}</span>
+        <span>{% block footer_right %}{% endblock %}</span>
       </footer>
     </main>
   </div>

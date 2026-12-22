@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Tin tức — SignTalk{% endblock %}
+{% block breadcrumb_title %}Tin tức{% endblock %}
+{% block topbar_status %}Cập nhật hàng ngày{% endblock %}
+
+{% block page_heading %}
+<section class="page-heading news-heading">
+  <div>
+    <div class="eyebrow"><span class="eyebrow-line"></span> CỘNG ĐỒNG NGƯỜI KHIẾM THÍNH</div>
+    <h1>Tin <span>mới.</span></h1>
+  </div>
+  <a class="news-refresh-button" href="{{ url_for('news', refresh='1') }}">↻ Cập nhật</a>
+</section>
+{% endblock %}
+
+{% block content %}
+<section class="news-page" aria-label="Tin tức cộng đồng người khiếm thính">
+  {% if news_errors and not articles %}
+  <div class="news-empty">
+    <strong>Chưa tải được tin tức</strong>
+    <p>Hãy kiểm tra kết nối Internet hoặc thử cập nhật lại.</p>
+  </div>
+  {% elif articles %}
+  <div class="news-grid">
+    {% for article in articles %}
+    <article class="news-card">
+      <div class="news-card-cover" aria-hidden="true">
+        {% if article.image %}
+        <img src="{{ article.image }}" alt="">
+        {% endif %}
+      </div>
+      <div class="news-card-body">
+        <div class="news-card-meta">
+          <span>{{ article.source }}</span>
+          {% if article.published %}<time>{{ article.published }}</time>{% endif %}
+        </div>
+        <h2><a href="{{ article.link }}" target="_blank" rel="noopener noreferrer">{{ article.title }}</a></h2>
+        {% if article.summary %}<p>{{ article.summary }}</p>{% endif %}
+        <a class="news-read-link" href="{{ article.link }}" target="_blank" rel="noopener noreferrer">Đọc bài ↗</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% if news_page_count > 1 %}
+  <nav class="news-pagination" aria-label="Phân trang tin tức">
+    <a class="news-page-button" href="{{ url_for('news', page=news_page - 1) }}" {% if news_page == 1 %}aria-disabled="true" tabindex="-1"{% endif %}>‹ Trước</a>
+    {% for page_number in range(1, news_page_count + 1) %}
+    <a class="news-page-button {{ 'active' if page_number == news_page else '' }}" href="{{ url_for('news', page=page_number) }}" {% if page_number == news_page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+    {% endfor %}
+    <a class="news-page-button" href="{{ url_for('news', page=news_page + 1) }}" {% if news_page == news_page_count %}aria-disabled="true" tabindex="-1"{% endif %}>Sau ›</a>
+  </nav>
+  {% endif %}
+  <p class="news-page-summary">{{ (news_page - 1) * 12 + 1 }}–{{ news_end }} / {{ news_total }} bài</p>
+  {% else %}
+  <div class="news-empty">
+    <strong>Chưa có bài phù hợp</strong>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

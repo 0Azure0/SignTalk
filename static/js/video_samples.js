@@ -1,5 +1,4 @@
 const searchInput = document.getElementById("sample-search-input");
-const statusFilter = document.getElementById("sample-status-filter");
 const columnsSelect = document.getElementById("sample-columns");
 const sampleCards = [...document.querySelectorAll(".sample-card")];
 const noResults = document.getElementById("sample-no-results");
@@ -53,14 +52,12 @@ for (const card of sampleCards) {
 
 function filterSampleCards() {
   const query = searchInput.value.trim().toLocaleLowerCase("vi");
-  const status = statusFilter.value;
   let visibleCount = 0;
   const matchingCards = [];
   for (const card of sortedCards) {
     const matchesText = card.dataset.search.toLocaleLowerCase("vi").includes(query);
-    const matchesStatus = status === "all" || card.dataset.status === status;
     card.hidden = true;
-    if (matchesText && matchesStatus) matchingCards.push(card);
+    if (matchesText) matchingCards.push(card);
   }
   visibleCount = matchingCards.length;
   const pageCount = Math.max(1, Math.ceil(visibleCount / PAGE_SIZE));
@@ -112,10 +109,6 @@ function renderPagination(pageCount, visibleCount) {
 }
 
 searchInput.addEventListener("input", () => {
-  currentPage = 1;
-  filterSampleCards();
-});
-statusFilter.addEventListener("change", () => {
   currentPage = 1;
   filterSampleCards();
 });

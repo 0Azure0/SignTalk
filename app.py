@@ -55,6 +55,7 @@ from utils.feature_extraction import (
     extract_hand_result,
 )
 from utils.model import ASLClassificationModel
+from utils.news import load_daily_news
 from utils.sentence_translation import SentenceTranslator
 from utils.strings import ExpressionHandler
 from utils.temporal_model import TemporalClassificationModel
@@ -741,6 +742,50 @@ def guide():
         video_count=sum(len(item["videos"]) for item in video_catalog),
         available_video_count=available_video_count,
         pending_video_count=vocabulary_count - available_video_count,
+    )
+
+
+@app.get("/news")
+@login_required
+def news():
+    with get_db_connection() as connection:
+        user = connection.execute(
+            "SELECT id, username, display_name, role, created_at FROM users WHERE id = ?",
+            (session["user_id"],),
+        ).fetchone()
+    if user is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    news_cache_path = (
+        Path("/tmp") / "signtalk-news.json"
+        if os.environ.get("VERCEL")
+        else BASE_DIR / "data" / "news_cache.json"
+    )
+    articles, errors = load_daily_news(
+        news_cache_path,
+        force=request.args.get("refresh") == "1",
+    )
+    try:
+        news_page = max(1, int(request.args.get("page", 1)))
+    except (TypeError, ValueError):
+        news_page = 1
+    news_page_size = 12
+    news_page_count = max(1, (len(articles) + news_page_size - 1) // news_page_size)
+    news_page = min(news_page, news_page_count)
+    news_start = (news_page - 1) * news_page_size
+    page_articles = articles[news_start:news_start + news_page_size]
+    return render_template(
+        "news.html",
+        user=user,
+        csrf_token=csrf_token(),
+        active_page="news",
+        articles=page_articles,
+        news_total=len(articles),
+        news_page=news_page,
+        news_page_count=news_page_count,
+        news_end=min(news_start + news_page_size, len(articles)),
+        news_errors=errors,
     )
 
 

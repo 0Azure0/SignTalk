@@ -17,7 +17,7 @@
 <section class="chatbot-page">
   <div class="chatbot-toolbar">
     <div>
-      <strong><span aria-hidden="true">🤖</span> Trợ lý SignTalk</strong>
+      <strong><span class="chatbot-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"></rect><path d="M12 3v4M9 3h6M8 13h.01M16 13h.01M9 17h6"></path></svg></span> Trợ lý</strong>
       <span>{{ "Đang sẵn sàng" if chatbot_configured else "Chưa cấu hình API" }}</span>
     </div>
     {% if user.role == 'admin' %}
@@ -26,9 +26,9 @@
   </div>
   <div class="chatbot-messages" id="chatbot-messages" aria-live="polite">
     {% if chatbot_configured %}
-    <div class="chatbot-message assistant"><span class="chatbot-message-avatar" aria-hidden="true">🤖</span><div class="chatbot-message-bubble">Xin chào! Tôi có thể hỗ trợ gì cho bạn?</div></div>
+    <div class="chatbot-message assistant"><span class="chatbot-message-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"></rect><path d="M12 3v4M9 3h6M8 13h.01M16 13h.01M9 17h6"></path></svg></span><div class="chatbot-message-bubble">Xin chào! Tôi có thể hỗ trợ gì cho bạn?</div></div>
     {% else %}
-    <div class="chatbot-message assistant"><span class="chatbot-message-avatar" aria-hidden="true">🤖</span><div class="chatbot-message-bubble">Chatbot chưa được quản trị viên cấu hình API. {% if user.role == 'admin' %}Hãy thêm API key trong Cấu hình hệ thống.{% endif %}</div></div>
+    <div class="chatbot-message assistant"><span class="chatbot-message-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4"></rect><path d="M12 3v4M9 3h6M8 13h.01M16 13h.01M9 17h6"></path></svg></span><div class="chatbot-message-bubble">Trợ lý chưa được cấu hình API. {% if user.role == 'admin' %}Hãy thêm API key trong Quản trị.{% endif %}</div></div>
     {% endif %}
   </div>
   <form class="chatbot-compose" id="chatbot-form">
@@ -53,7 +53,11 @@
     const avatar = document.createElement("span");
     avatar.className = "chatbot-message-avatar";
     avatar.setAttribute("aria-hidden", "true");
-    avatar.textContent = role === "user" ? "Bạn" : "🤖";
+    if (role === "assistant") {
+      avatar.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="4"></rect><path d="M12 3v4M9 3h6M8 13h.01M16 13h.01M9 17h6"></path></svg>';
+    } else {
+      avatar.textContent = "Bạn";
+    }
     const bubble = document.createElement("div");
     bubble.className = "chatbot-message-bubble";
     bubble.textContent = text;

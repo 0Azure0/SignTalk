@@ -10,52 +10,20 @@
   <div>
     <div class="eyebrow"><span class="eyebrow-line"></span> SIGNTALK / TRA CỨU TỪ VỰNG</div>
     <h1>Học ký hiệu <span>trực quan.</span></h1>
-    <p class="heading-copy">Xem các video mẫu theo từ vựng để tham khảo cách thực hiện ký hiệu.</p>
   </div>
-  <aside class="guide-summary" aria-label="Thống kê video mẫu">
-    <strong>{{ vocabulary_count }}</strong>
-    <span>từ vựng</span>
-    <i></i>
-    <strong>{{ video_count }}</strong>
-    <span>video mẫu</span>
-  </aside>
 </section>
 {% endblock %}
 
 {% block content %}
-<section class="guide-instructions" aria-labelledby="guide-steps-title">
-  <div class="guide-title">
-    <div>
-      <span class="section-kicker">BẮT ĐẦU THẬT DỄ</span>
-      <h2 id="guide-steps-title">Ba bước để nhận diện</h2>
-    </div>
-  </div>
-  <div class="steps-grid">
-    <article class="step-card"><span class="step-number">01</span><div class="step-icon camera-step">▣</div><div><h3>Bật camera</h3><p>Cho phép trình duyệt truy cập camera của bạn.</p></div><span class="step-arrow">↗</span></article>
-    <article class="step-card"><span class="step-number">02</span><div class="step-icon hand-step">✋</div><div><h3>Thực hiện ký hiệu</h3><p>Đưa khuôn mặt và bàn tay vào vùng quan sát.</p></div><span class="step-arrow">↗</span></article>
-    <article class="step-card"><span class="step-number">03</span><div class="step-icon chat-step">⌁</div><div><h3>Xem kết quả</h3><p>Bật đọc kết quả nếu bạn muốn nghe từ được nhận diện.</p></div><span class="step-arrow">↗</span></article>
-  </div>
-</section>
-
 <section class="sample-library" aria-labelledby="sample-library-title">
   <div class="sample-library-heading">
     <div>
-      <span class="section-kicker">THƯ VIỆN KÝ HIỆU</span>
       <h2 id="sample-library-title">Video mẫu từ vựng</h2>
-      <p>Video được lấy từ thư mục <code>Video_mau/</code>. Những từ chưa có clip sẽ được bổ sung sau.</p>
     </div>
     <div class="sample-library-controls">
       <label class="sample-search">
         <span class="visually-hidden">Tìm từ vựng</span>
         <input id="sample-search-input" type="search" placeholder="Tìm từ vựng..." autocomplete="off">
-      </label>
-      <label class="sample-status-filter">
-        <span class="visually-hidden">Lọc theo trạng thái video</span>
-        <select id="sample-status-filter">
-          <option value="available" selected>Có video ({{ available_video_count }})</option>
-          <option value="all">Tất cả từ ({{ vocabulary_count }})</option>
-          <option value="pending">Chưa có video ({{ pending_video_count }})</option>
-        </select>
       </label>
       <label class="sample-columns-filter">
         <span class="visually-hidden">Số video trên mỗi hàng</span>
