@@ -1,0 +1,37 @@
+Video-level cross-validation metrics (Videos_Train only)
+Training videos: 156
+Training classes: 3
+Final model classes: 3
+Validation videos added to final fit: 0
+Held-out test videos: 37
+Folds: 5
+Accuracy: 0.929487
+Macro F1: 0.928868
+
+              precision    recall  f1-score   support
+
+      Bac_si       0.94      0.92      0.93        53
+     Tham_an       0.88      0.92      0.90        49
+     Xin_loi       0.96      0.94      0.95        54
+
+    accuracy                           0.93       156
+   macro avg       0.93      0.93      0.93       156
+weighted avg       0.93      0.93      0.93       156
+
+
+
+
+Held-out test metrics (Videos_Test was not used for fitting)
+Videos: 37
+Accuracy: 0.918919
+Macro F1: 0.922039
+
+              precision    recall  f1-score   support
+
+      Bac_si       0.87      0.93      0.90        14
+     Tham_an       0.91      0.83      0.87        12
+     Xin_loi       1.00      1.00      1.00        11
+
+    accuracy                           0.92        37
+   macro avg       0.93      0.92      0.92        37
+weighted avg       0.92      0.92      0.92        37

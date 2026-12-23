@@ -45,7 +45,6 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from config import (
     HAND_DETECTION_CONFIDENCE,
-    HAND_MODEL_COMPLEXITY,
     MODEL_CONFIDENCE,
     MODEL_NAME,
 )
@@ -141,7 +140,12 @@ CONTRIBUTION_MAX_DURATION = 60.0
 CONTRIBUTION_MIN_WIDTH = 320
 CONTRIBUTION_MIN_HEIGHT = 240
 PARALLEL_CORPUS_DIRECTORY = BASE_DIR / "Parallel-Corpus-Vie-VSL-main"
-TEMPORAL_MODEL_PATH = BASE_DIR / "models" / "vsl_temporal_model.pkl"
+_temporal_model_override = os.environ.get("SIGNTALK_TEMPORAL_MODEL_PATH", "").strip()
+TEMPORAL_MODEL_PATH = (
+    Path(_temporal_model_override)
+    if os.path.isabs(_temporal_model_override)
+    else BASE_DIR / _temporal_model_override
+) if _temporal_model_override else BASE_DIR / "models" / "vsl_temporal_model.pkl"
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".ogg", ".wav"}
 VIDEO_EXTENSIONS = {".mp4", ".m4v", ".mov", ".webm"}
 DATA_EXTENSIONS = {".npy"}
@@ -685,19 +689,22 @@ face_detection = mp_face_detection.FaceDetection(
     min_detection_confidence=MODEL_CONFIDENCE,
 )
 face_mesh = mp_face_mesh.FaceMesh(
-    static_image_mode=True,
+    static_image_mode=False,
     max_num_faces=1,
     refine_landmarks=False,
     min_detection_confidence=MODEL_CONFIDENCE,
+    min_tracking_confidence=MODEL_CONFIDENCE,
 )
 hands = mp_hands.Hands(
-    static_image_mode=True,
+    static_image_mode=False,
     max_num_hands=2,
-    model_complexity=HAND_MODEL_COMPLEXITY,
+    model_complexity=0,
     min_detection_confidence=HAND_DETECTION_CONFIDENCE,
     min_tracking_confidence=HAND_DETECTION_CONFIDENCE,
 )
 inference_lock = Lock()
+live_frame_counter = 0
+live_face_mesh_results = None
 
 
 @app.get("/")
@@ -1755,6 +1762,8 @@ def translate_sentence():
 @login_required
 @limiter.limit("600 per minute", methods=["POST"])
 def predict():
+    global live_frame_counter, live_face_mesh_results
+
     if not validate_csrf_token():
         return jsonify(error="Phiên nhận diện đã hết hạn. Vui lòng tải lại trang."), 400
     settings = get_system_settings()
@@ -1769,12 +1778,25 @@ def predict():
     if image is None:
         return jsonify(error="Ảnh gửi lên không hợp lệ."), 400
 
+    max_width = 640
+    max_height = 480
+    scale = min(1.0, max_width / image.shape[1], max_height / image.shape[0])
+    if scale < 1.0:
+        image = cv2.resize(
+            image,
+            (max(1, round(image.shape[1] * scale)), max(1, round(image.shape[0] * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+
     rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
     try:
         with inference_lock:
+            live_frame_counter += 1
             face_results = face_detection.process(rgb_image)
-            face_mesh_results = face_mesh.process(rgb_image)
+            if live_frame_counter % 3 == 1:
+                live_face_mesh_results = face_mesh.process(rgb_image)
+            face_mesh_results = live_face_mesh_results
             hand_results = hands.process(rgb_image)
             face_landmarks = (
                 np.array(
@@ -1784,11 +1806,12 @@ def predict():
                     ],
                     dtype=np.float32,
                 ).flatten()
-                if face_mesh_results.multi_face_landmarks
+                if face_mesh_results and face_mesh_results.multi_face_landmarks
                 else None
             )
             face_detected = bool(
-                face_mesh_results.multi_face_landmarks or face_results.detections
+                (face_mesh_results and face_mesh_results.multi_face_landmarks)
+                or face_results.detections
             )
             face_center = (
                 extract_face_result(face_results).tolist()

@@ -12,6 +12,7 @@ videos/
 /Videos_Train/
 /Videos_Validation/
 /Videos_Test/
+DatasetSignTalk/
 *.zip
 *.bat
 !CapNhatGitHub.bat

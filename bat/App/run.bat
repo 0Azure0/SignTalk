@@ -20,6 +20,9 @@ if errorlevel 1 (
 )
 
 echo Dang khoi dong SignTalk (Waitress WSGI). Model va VietQR duoc quan ly trong trang admin.
+if defined SIGNTALK_TEMPORAL_MODEL_PATH (
+    echo Su dung Model 2 tu SIGNTALK_TEMPORAL_MODEL_PATH: %SIGNTALK_TEMPORAL_MODEL_PATH%
+)
 echo Mo http://127.0.0.1:5000 sau khi may chu san sang.
 echo.
 ".venv\Scripts\python.exe" -c "import waitress, flask_limiter" >nul 2>nul

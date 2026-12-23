@@ -87,7 +87,13 @@ def evaluate_predictions(true_labels, predicted_labels, heading):
     )
 
 
-def load_video_split(name, cache_dir, video_dir, reference_labels):
+def load_video_split(
+    name,
+    cache_dir,
+    video_dir,
+    reference_labels,
+    allow_labels_outside_frame_model=False,
+):
     if not video_dir.is_dir():
         print(f"[{name.upper()}] Directory not found; skipping.")
         return None
@@ -105,7 +111,7 @@ def load_video_split(name, cache_dir, video_dir, reference_labels):
     )
     labels = canonicalize_labels(labels, reference_labels)
     unsupported_labels = sorted(set(labels) - reference_labels)
-    if unsupported_labels:
+    if unsupported_labels and not allow_labels_outside_frame_model:
         print(
             f"[{name.upper()}] Labels not available in Model 1 and therefore "
             f"not reachable in the application: {unsupported_labels}"
@@ -116,6 +122,11 @@ def load_video_split(name, cache_dir, video_dir, reference_labels):
         )
         features = features[supported]
         labels = labels[supported]
+    elif unsupported_labels:
+        print(
+            f"[{name.upper()}] Independent dataset mode: keeping "
+            f"{len(unsupported_labels)} labels outside Model 1."
+        )
     if not len(labels):
         print(f"[{name.upper()}] No usable videos with supported labels; skipping.")
         return None
@@ -128,14 +139,28 @@ def load_video_split(name, cache_dir, video_dir, reference_labels):
         f"[{name.upper()}] Loaded {len(labels)} usable videos across "
         f"{len(final_counts)} supported classes."
     )
-    if unsupported_labels:
+    if unsupported_labels and not allow_labels_outside_frame_model:
         print(f"[{name.upper()}] Supported class counts: {final_counts}")
     else:
         print(f"[{name.upper()}] Class counts: {final_counts}")
     return features, labels
 
 
-def build_classifier(c_value=0.3, frame_count=DEFAULT_FRAME_COUNT):
+def build_classifier(c_value=0.3, frame_count=DEFAULT_FRAME_COUNT, lightweight=False):
+    if lightweight:
+        return make_pipeline(
+            TemporalFeatureTransformer(frame_count=frame_count),
+            make_pipeline(
+                StandardScaler(),
+                LogisticRegression(
+                    C=c_value,
+                    max_iter=500,
+                    class_weight="balanced",
+                    solver="saga",
+                ),
+            ),
+        )
+
     return make_pipeline(
         TemporalFeatureTransformer(frame_count=frame_count),
         VotingClassifier(
@@ -230,6 +255,16 @@ def main():
         action="store_true",
         help="Disable temporal speed-warp and jitter augmentation during training",
     )
+    parser.add_argument(
+        "--allow-labels-outside-frame-model",
+        action="store_true",
+        help="Keep dataset labels that are not present in the frame Model 1",
+    )
+    parser.add_argument(
+        "--lightweight",
+        action="store_true",
+        help="Use lower-memory classifier settings for large datasets",
+    )
     args = parser.parse_args()
 
     if args.folds < 2 or args.c <= 0:
@@ -257,18 +292,27 @@ def main():
     started = time.perf_counter()
     print("[1/4] Loading Model 1 labels and cached video splits...")
     if not frame_model_path.is_file():
-        raise FileNotFoundError(
-            f"Model 1 artifact not found at {frame_model_path}; it is required "
-            "to align temporal labels with live predictions."
-        )
-    reference_model = ASLClassificationModel.load_model(str(frame_model_path))
-    reference_labels = set(reference_model.mapping.values())
+        if args.allow_labels_outside_frame_model:
+            print(
+                "[1/4] Frame Model 1 not found; independent dataset mode "
+                "will train labels directly."
+            )
+            reference_labels = set()
+        else:
+            raise FileNotFoundError(
+                f"Model 1 artifact not found at {frame_model_path}; it is required "
+                "to align temporal labels with live predictions."
+            )
+    else:
+        reference_model = ASLClassificationModel.load_model(str(frame_model_path))
+        reference_labels = set(reference_model.mapping.values())
 
     train_split = load_video_split(
         "train",
         cache_dir,
         video_dir,
         reference_labels,
+        args.allow_labels_outside_frame_model,
     )
     if train_split is None:
         raise ValueError("No usable supported videos were found in the training split.")
@@ -280,12 +324,14 @@ def main():
         validation_cache_dir,
         validation_video_dir,
         reference_labels,
+        args.allow_labels_outside_frame_model,
     )
     test_split = load_video_split(
         "test",
         test_cache_dir,
         test_video_dir,
         reference_labels,
+        args.allow_labels_outside_frame_model,
     )
 
     class_names = sorted(set(train_labels))
@@ -295,20 +341,60 @@ def main():
         label: int(np.sum(train_labels == label))
         for label in class_names
     }
-    minimum_class_count = min(
-        (int(np.sum(y == class_id)) for class_id in range(len(class_names))),
-        default=0,
-    )
-    if len(class_names) < 2 or minimum_class_count < 2:
-        insufficient_classes = [
-            label
-            for label, count in class_counts.items()
-            if 0 < count < 2
-        ]
-        raise ValueError(
-            "Each class needs at least two usable videos for video-level "
-            f"cross-validation. Insufficient classes: {insufficient_classes}"
+    insufficient_classes = [
+        label
+        for label, count in class_counts.items()
+        if count < 2
+    ]
+    if insufficient_classes:
+        print(
+            "[1/4] Removing classes with fewer than 2 usable videos "
+            "for video-level cross-validation:"
         )
+        print(insufficient_classes)
+        retained = np.asarray(
+            [label not in insufficient_classes for label in train_labels],
+            dtype=bool,
+        )
+        train_X = train_X[retained]
+        train_labels = train_labels[retained]
+
+        removed_labels = set(insufficient_classes)
+        if validation_split is not None:
+            validation_X, validation_labels = validation_split
+            retained_validation = np.asarray(
+                [label not in removed_labels for label in validation_labels],
+                dtype=bool,
+            )
+            if np.any(retained_validation):
+                validation_split = (
+                    validation_X[retained_validation],
+                    validation_labels[retained_validation],
+                )
+            else:
+                validation_split = None
+        if test_split is not None:
+            test_X, test_labels = test_split
+            retained_test = np.asarray(
+                [label not in removed_labels for label in test_labels],
+                dtype=bool,
+            )
+            if np.any(retained_test):
+                test_split = (test_X[retained_test], test_labels[retained_test])
+            else:
+                test_split = None
+
+    class_names = sorted(set(train_labels))
+    if len(class_names) < 2:
+        raise ValueError(
+            "After removing classes with fewer than 2 usable videos, "
+            "fewer than 2 trainable classes remain."
+        )
+    label_to_id = {label: index for index, label in enumerate(class_names)}
+    y = np.asarray([label_to_id[label] for label in train_labels], dtype=np.int64)
+    minimum_class_count = min(
+        int(np.sum(y == class_id)) for class_id in range(len(class_names))
+    )
 
     folds = min(args.folds, minimum_class_count)
     print(
@@ -337,7 +423,11 @@ def main():
                 frame_count=frame_count,
                 seed=42 + fold,
             )
-        classifier = build_classifier(args.c, frame_count=frame_count)
+        classifier = build_classifier(
+            args.c,
+            frame_count=frame_count,
+            lightweight=args.lightweight,
+        )
         classifier.fit(fold_X, fold_y)
         predictions[test_indices] = classifier.predict(train_X[test_indices])
         print(
@@ -372,7 +462,11 @@ def main():
                 frame_count=frame_count,
                 seed=142,
             )
-        validation_model = build_classifier(args.c, frame_count=frame_count)
+        validation_model = build_classifier(
+            args.c,
+            frame_count=frame_count,
+            lightweight=args.lightweight,
+        )
         validation_model.fit(val_fit_X, val_fit_y)
         validation_predictions = [
             class_names[int(class_id)]
@@ -412,7 +506,11 @@ def main():
             frame_count=frame_count,
             seed=242,
         )
-    final_model = build_classifier(args.c, frame_count=frame_count)
+    final_model = build_classifier(
+        args.c,
+        frame_count=frame_count,
+        lightweight=args.lightweight,
+    )
     final_model.fit(final_fit_X, final_fit_y)
     id_to_label = {
         index: label for index, label in enumerate(final_class_names)

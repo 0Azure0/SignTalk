@@ -269,11 +269,85 @@ function isLikelyMobileDevice() {
   return Boolean(coarsePointer || mobileUserAgent);
 }
 
+function getCaptureProfile() {
+  const mobile = isLikelyMobileDevice();
+  const memory = Number(navigator.deviceMemory) || 4;
+  const cores = navigator.hardwareConcurrency || 4;
+  const lowPower =
+    Boolean(navigator.connection?.saveData) ||
+    memory <= 2 ||
+    cores <= 2;
+  const highPower = !lowPower && (!mobile || memory >= 6);
+
+  if (lowPower) {
+    return {
+      mobile,
+      cameraWidth: mobile ? 640 : 640,
+      cameraHeight: mobile ? 480 : 360,
+      cameraFrameRate: mobile ? 24 : 24,
+      captureWidth: 640,
+      captureHeight: 480,
+      jpegQuality: mobile ? 0.68 : 0.62,
+      targetInterval: 120,
+    };
+  }
+
+  if (highPower) {
+    return {
+      mobile,
+      cameraWidth: mobile ? 1280 : 960,
+      cameraHeight: mobile ? 720 : 540,
+      cameraFrameRate: 30,
+      captureWidth: mobile ? 960 : 640,
+      captureHeight: mobile ? 720 : 480,
+      jpegQuality: mobile ? 0.78 : 0.68,
+      targetInterval: mobile ? 82 : 68,
+    };
+  }
+
+  return {
+    mobile,
+    cameraWidth: mobile ? 960 : 640,
+    cameraHeight: mobile ? 540 : 360,
+    cameraFrameRate: 24,
+    captureWidth: mobile ? 800 : 640,
+    captureHeight: mobile ? 600 : 480,
+    jpegQuality: mobile ? 0.72 : 0.66,
+    targetInterval: mobile ? 100 : 82,
+  };
+}
+
+const captureProfile = getCaptureProfile();
+let captureIntervalMs = captureProfile.targetInterval;
+let averageResponseMs = 0;
+
+function getAdaptiveCaptureDelay() {
+  if (document.hidden) return 250;
+  if (averageResponseMs >= 700) return Math.max(160, captureIntervalMs + 60);
+  if (averageResponseMs >= 450) return Math.max(120, captureIntervalMs + 30);
+  if (averageResponseMs > 0 && averageResponseMs < 220) {
+    return Math.max(captureProfile.targetInterval - 8, 58);
+  }
+  return captureIntervalMs;
+}
+
+function updateAdaptiveCaptureLatency(responseMs) {
+  averageResponseMs =
+    averageResponseMs > 0 ? averageResponseMs * 0.75 + responseMs * 0.25 : responseMs;
+  if (averageResponseMs > 500) {
+    captureIntervalMs = Math.min(180, captureIntervalMs + 15);
+  } else if (averageResponseMs < 250) {
+    captureIntervalMs = Math.max(
+      captureProfile.targetInterval,
+      captureIntervalMs - 5,
+    );
+  }
+}
+
 const MIN_GESTURE_MS = 1000;
 const END_AFTER_STILL_MS = 750;
 const END_AFTER_HAND_LOST_MS = 450;
 const MAX_GESTURE_MS = 10000;
-const FRAME_CAPTURE_DELAY_MS = 120;
 const LIVE_PREVIEW_MIN_FRAMES = 6;
 const LIVE_PREVIEW_EVERY_FRAMES = 4;
 const TEMPORAL_MIN_CONFIDENCE = 0.22;
@@ -934,13 +1008,13 @@ async function analyzeFrame() {
     isSendingFrame
   ) return;
   if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-    analysisTimer = window.setTimeout(analyzeFrame, FRAME_CAPTURE_DELAY_MS);
+    analysisTimer = window.setTimeout(analyzeFrame, getAdaptiveCaptureDelay());
     return;
   }
   isSendingFrame = true;
-  const onMobileDevice = isLikelyMobileDevice();
-  const MAX_CAPTURE_WIDTH = onMobileDevice ? 960 : 640;
-  const MAX_CAPTURE_HEIGHT = onMobileDevice ? 720 : 480;
+  const requestStartedAt = performance.now();
+  const MAX_CAPTURE_WIDTH = captureProfile.captureWidth;
+  const MAX_CAPTURE_HEIGHT = captureProfile.captureHeight;
   const scale = Math.min(
     1,
     MAX_CAPTURE_WIDTH / video.videoWidth,
@@ -953,7 +1027,7 @@ async function analyzeFrame() {
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
   try {
-    const jpegQuality = onMobileDevice ? 0.82 : 0.72;
+    const jpegQuality = captureProfile.jpegQuality;
     const frame = await new Promise((resolve) =>
       canvas.toBlob(resolve, "image/jpeg", jpegQuality),
     );
@@ -969,6 +1043,7 @@ async function analyzeFrame() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Không thể phân tích hình ảnh.");
 
+    updateAdaptiveCaptureLatency(performance.now() - requestStartedAt);
     consumeFrame(result);
   } catch (error) {
     showToast(error.message || "Có lỗi khi kết nối đến máy chủ.");
@@ -976,7 +1051,7 @@ async function analyzeFrame() {
   } finally {
     isSendingFrame = false;
     if (cameraStream) {
-      analysisTimer = window.setTimeout(analyzeFrame, FRAME_CAPTURE_DELAY_MS);
+      analysisTimer = window.setTimeout(analyzeFrame, getAdaptiveCaptureDelay());
     }
   }
 }
@@ -1002,10 +1077,11 @@ function getCameraFacingModeFromLabel(label) {
 }
 
 function getCameraConstraints(deviceId, facingMode) {
+  const profile = getCaptureProfile();
   const videoConstraints = {
-    width: { ideal: 1280 },
-    height: { ideal: 720 },
-    frameRate: { ideal: 30, max: 30 },
+    width: { ideal: profile.cameraWidth },
+    height: { ideal: profile.cameraHeight },
+    frameRate: { ideal: profile.cameraFrameRate, max: profile.cameraFrameRate },
   };
   if (deviceId) {
     videoConstraints.deviceId = { exact: deviceId };
@@ -1036,15 +1112,9 @@ async function startCamera() {
   startButton.disabled = true;
   startButton.textContent = "Đang kết nối…";
   try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: { ideal: cameraFacingMode },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-        frameRate: { ideal: 30, max: 30 },
-      },
-    });
+    cameraStream = await navigator.mediaDevices.getUserMedia(
+      getCameraConstraints("", cameraFacingMode),
+    );
     cameraFacingMode = getCameraFacingMode(cameraStream, cameraFacingMode);
     video.srcObject = cameraStream;
     video.classList.toggle("is-mirrored", cameraFacingMode === "user");
@@ -1286,6 +1356,16 @@ speechToggle.addEventListener("click", () => setSpeechEnabled(!speechEnabled));
 translateSentenceButton.addEventListener("click", translateSentence);
 clearSentenceButton.addEventListener("click", clearSentence);
 window.addEventListener("pagehide", stopCamera);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (analysisTimer) window.clearTimeout(analysisTimer);
+    analysisTimer = null;
+    return;
+  }
+  if (cameraStream && !isSendingFrame && !analysisTimer) {
+    analysisTimer = window.setTimeout(analyzeFrame, 0);
+  }
+});
 initializeSpeechToggle();
 applyAccountSettings();
 renderSentenceSigns();
